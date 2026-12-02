@@ -30,6 +30,7 @@ jobs:
         with:
           flutter-version: '3.50.1'
           channel: stable
+      - uses: android-actions/setup-android@v3
       - name: Install Android build dependencies
         run: |
           sudo apt-get update
