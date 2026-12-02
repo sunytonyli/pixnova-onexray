@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -30,12 +30,63 @@ jobs:
         with:
           flutter-version: '3.50.1'
           channel: stable
-      - uses: android-actions/setup-android@v3
       - name: Install Android build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang pkg-config libgtk-3-dev libx11-dev libxi-dev
-          sdkmanager 'platforms;android-35' 'platforms;android-36' 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'ndk;28.2.13676358' 'cmake;3.22.1' 'cmake;3.10.2.4988404'
+          sudo apt-get install -y clang pkg-config libgtk-3-dev libx11-dev libxi-dev python3-lxml
+          export ANDROID_HOME="$RUNNER_TEMP/android-sdk"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          python3 - <<'PYSDK'
+          import concurrent.futures, copy, hashlib, os, subprocess, tempfile
+          from pathlib import Path
+          from lxml import etree as ET
+
+          root = Path(os.environ['ANDROID_HOME'])
+          root.mkdir()
+          base = 'https://dl.google.com/android/repository/'
+          repo = ET.fromstring(subprocess.check_output(['curl', '-fsSL', base + 'repository2-3.xml']))
+          keys = ['platforms;android-35', 'platforms;android-36', 'platforms;android-37.0',
+                  'build-tools;36.0.0', 'build-tools;37.0.0',
+                  'ndk;30.0.16248370', 'ndk;28.2.13676358',
+                  'cmake;3.22.1', 'cmake;3.10.2.4988404', 'platform-tools']
+
+          def install(key):
+              remote = repo.find(f"remotePackage[@path='{key}']")
+              archive = next(x.find('complete') for x in remote.findall('archives/archive')
+                             if x.findtext('host-os') in (None, 'linux'))
+              with tempfile.TemporaryDirectory(dir=root) as temp:
+                  stage = Path(temp)
+                  package_zip = stage / 'android.zip'
+                  subprocess.run(['curl', '-fsSL', '--retry', '2', base + archive.findtext('url'),
+                                  '-o', str(package_zip)], check=True)
+                  with package_zip.open('rb') as stream:
+                      checksum = hashlib.file_digest(stream, 'sha1').hexdigest()
+                  if checksum != archive.findtext('checksum'):
+                      raise RuntimeError(f'Checksum mismatch for {key}')
+                  unpacked = stage / 'unpacked'
+                  subprocess.run(['unzip', '-q', package_zip, '-d', unpacked], check=True)
+                  candidates = [unpacked, *unpacked.iterdir()]
+                  package = next(x for x in candidates if (x / 'source.properties').is_file())
+                  dest = root.joinpath(*key.split(';'))
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  package.rename(dest)
+                  if key == 'platforms;android-37.0':
+                      common = repo.nsmap['common']
+                      local = ET.Element(f'{{{common}}}repository', nsmap=repo.nsmap)
+                      license_id = remote.find('uses-license').get('ref')
+                      local.append(copy.deepcopy(repo.find(f"license[@id='{license_id}']")))
+                      entry = ET.SubElement(local, 'localPackage', path=key, obsolete='false')
+                      for field in ('type-details', 'revision', 'display-name', 'uses-license', 'dependencies'):
+                          element = remote.find(field)
+                          if element is not None:
+                              entry.append(copy.deepcopy(element))
+                      (dest / 'package.xml').write_bytes(ET.tostring(local, encoding='UTF-8'))
+                  print('Installed', key, flush=True)
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              list(pool.map(install, keys))
+          PYSDK
       - name: Compile libXray and stage assets
         working-directory: libXray
         env:
@@ -69,7 +120,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: build
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
