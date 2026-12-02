@@ -1,0 +1,71 @@
+name: OneXray macOS compile
+
+on:
+  push:
+    branches: [cloud-macos-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: f6e128e035ea8fdb9d239ee6d26698be463935bd
+          path: OneXray
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          path: libXray
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: libXray/go.mod
+          cache-dependency-path: libXray/go.sum
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - name: Build libXray and prepare assets
+        working-directory: libXray
+        run: |
+          python3 build/main.py apple go
+          mkdir -p ../OneXray/swift/all ../OneXray/assets/dat
+          ditto LibXray.xcframework ../OneXray/swift/all/LibXray.xcframework
+          ditto dat ../OneXray/assets/dat
+      - name: Compile OneXray
+        working-directory: OneXray
+        run: |
+          flutter pub get --enforce-lockfile
+          dart --packages=.dart_tool/package_config.json tool/ffigen.dart
+          signing_config="$RUNNER_TEMP/compile-only.xcconfig"
+          cat > "$signing_config" <<'XCCONFIG'
+          CODE_SIGNING_ALLOWED = NO
+          CODE_SIGNING_REQUIRED = NO
+          PROVISIONING_PROFILE_SPECIFIER =
+          PROVISIONING_PROFILE =
+          XCCONFIG
+          XCODE_XCCONFIG_FILE="$signing_config" flutter build macos --release --no-pub
+      - name: Validate and archive
+        working-directory: OneXray
+        run: |
+          app=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/$executable"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/OneXray-26.11.7-macos-unsigned.zip"
+          unzip -tq "$RUNNER_TEMP/OneXray-26.11.7-macos-unsigned.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OneXray-26.11.7-macos-unsigned
+          path: ${{ runner.temp }}/OneXray-26.11.7-macos-unsigned.zip
+          if-no-files-found: error
