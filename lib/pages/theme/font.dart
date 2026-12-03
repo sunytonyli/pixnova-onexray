@@ -301,7 +301,7 @@ abstract final class AppTypography {
   static final connectRawRowTitle = _style(13, 600);
   static final connectRawRowDetail = _style(12, 400);
 
-  static final desktopBrand = _style(20, 600);
+  static final desktopBrand = _style(20, 600).copyWith(height: 1.2);
   static final desktopUpdateLabel = _style(13, 600);
   static final connectDesktopStatusTitle = _style(26, 600);
   static final connectDesktopStatusDetail = _style(13, 400);

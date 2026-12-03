@@ -1,3 +1,4 @@
-import 'package:onexray/core/tools/platform.dart';
+import 'package:flutter/foundation.dart';
 
-String get appDisplayName => AppPlatform.isMacOS ? 'Pixnova Link' : 'OneXray';
+String get appDisplayName =>
+    defaultTargetPlatform == TargetPlatform.macOS ? 'Pixnova Link' : 'OneXray';
