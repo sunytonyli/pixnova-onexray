@@ -1,0 +1,67 @@
+name: Verify standalone macOS utun
+on:
+  push:
+    branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-macos-utun-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build the pinned standalone core
+        run: CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main
+      - name: Verify one test route and restore it
+        run: |
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          target=203.0.113.77
+          route_interface() { route -n get "$1" | awk '/interface:/ {print $2}'; }
+          original=$(route_interface "$target")
+          default=$(route_interface default)
+          test -n "$original"
+          test -n "$default"
+          mkdir -p tun-www
+          printf 'one-xray-utun-ok\n' >tun-www/check
+          python3 -m http.server 18765 --bind 127.0.0.1 --directory tun-www >http.log 2>&1 &
+          http_pid=$!
+          cleanup() {
+            if [[ -s utun-core.pid ]]; then
+              sudo -n kill -TERM "$(cat utun-core.pid)" 2>/dev/null || true
+            fi
+            kill "$http_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          cat >utun-smoke.json <<'JSON'
+          {
+            "log":{"loglevel":"warning"},
+            "inbounds":[{"protocol":"tun","settings":{"mtu":1400,"gateway":["198.18.0.1/30"],"autoSystemRoutingTable":["203.0.113.77/32"],"autoOutboundsInterface":""}}],
+            "outbounds":[{"protocol":"freedom","settings":{"redirect":"127.0.0.1:18765"}}]
+          }
+          JSON
+          sudo -n /bin/sh -c 'echo $$ > utun-core.pid; exec "$@"' sh "$RUNNER_TEMP/xray" run -c "$RUNNER_TEMP/utun-smoke.json" >core.log 2>&1 &
+          core_supervisor=$!
+          for _ in {1..30}; do
+            [[ "$(route_interface "$target")" == utun* ]] && break
+            if ! kill -0 "$core_supervisor" 2>/dev/null; then
+              cat core.log
+              exit 1
+            fi
+            sleep 1
+          done
+          [[ "$(route_interface "$target")" == utun* ]] || { cat core.log; exit 1; }
+          test "$(route_interface default)" = "$default"
+          curl --noproxy '*' -fsS --max-time 12 "http://$target:18765/check" | grep -Fx one-xray-utun-ok
+          sudo -n kill -TERM "$(cat utun-core.pid)"
+          wait "$core_supervisor"
+          test "$(route_interface "$target")" = "$original"
+          test "$(route_interface default)" = "$default"
+          echo 'Test traffic delivered and original routes verified'
