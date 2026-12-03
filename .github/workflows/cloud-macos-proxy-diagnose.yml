@@ -1,0 +1,68 @@
+name: Diagnose packaged macOS local proxy
+on:
+  push:
+    branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-macos-proxy-diagnose.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  diagnose:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: f6e128e035ea8fdb9d239ee6d26698be463935bd
+      - name: Inspect and exercise the shipped proxy helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download android-26.11.7 -p OneXray-26.11.7-macos-adhoc-test.zip -p SHA256SUMS-macos-test -D "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          shasum -a 256 -c SHA256SUMS-macos-test
+          ditto -x -k OneXray-26.11.7-macos-adhoc-test.zip "$RUNNER_TEMP/extracted"
+          cd "$GITHUB_WORKSPACE"
+          app="$RUNNER_TEMP/extracted/OneXray.app"
+          helper="$app/Contents/Helpers/OneXrayProxyHelper.app/Contents/MacOS/OneXrayProxyHelper"
+          test -x "$helper"
+          codesign -d --entitlements - "$app" 2>/dev/null
+          codesign -d --entitlements - "$helper" 2>/dev/null
+          platform=$(xcrun --sdk macosx --show-sdk-platform-path)
+          xcrun swiftc -F "$platform/Developer/Library/Frameworks" \
+            -I "$platform/Developer/usr/lib" -L "$platform/Developer/usr/lib" \
+            -Xlinker -rpath -Xlinker "$platform/Developer/Library/Frameworks" \
+            -Xlinker -rpath -Xlinker "$platform/Developer/usr/lib" \
+            swift/macOS/ProxyHelper/ProxyHelperProtocol.swift swift/macOS/ProxyHelper/ProxyHelperProcess.swift \
+            test/native/ProxyHelperProcessTests.swift test/native/DesktopProxyTerminationTests.swift \
+            -o "$RUNNER_TEMP/proxy-tests"
+          "$RUNNER_TEMP/proxy-tests" "$helper"
+      - name: Probe read-only macOS prerequisites under ad hoc signing
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/probe.swift" <<'SWIFT'
+          import Foundation
+          import NetworkExtension
+          @main
+          enum Probe {
+              static func main() async {
+                  let group = "2CKAULFA9J.net.yuandev.onexray"
+                  if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
+                      print("App Group resolved: true, writable: \(FileManager.default.isWritableFile(atPath: url.path))")
+                  } else {
+                      print("App Group resolved: false")
+                  }
+                  do {
+                      let profiles = try await NETunnelProviderManager.loadAllFromPreferences()
+                      print("Read VPN profiles succeeded: \(profiles.count)")
+                  } catch {
+                      let failure = error as NSError
+                      print("Read VPN profiles failed: \(failure.domain) \(failure.code)")
+                  }
+              }
+          }
+          SWIFT
+          xcrun swiftc -parse-as-library "$RUNNER_TEMP/probe.swift" -o "$RUNNER_TEMP/probe"
+          codesign --force --sign - "$RUNNER_TEMP/probe"
+          "$RUNNER_TEMP/probe"
