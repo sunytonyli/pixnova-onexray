@@ -3,6 +3,7 @@
   "desktopAllViaProxy": "All proxy traffic",
   "desktopAllViaProxyDescription": "Route all proxy requests through the selected servers.",
   "desktopCaptureMode": "Connection mode",
+  "desktopStandaloneTun": "Standalone TUN",
   "desktopVpnTunnel": "VPN tunnel",
   "desktopLocalProxy": "Local proxy",
   "desktopProxyPort": "Proxy port",

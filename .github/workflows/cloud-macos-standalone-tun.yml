@@ -1,0 +1,137 @@
+name: Build OneXray standalone macOS TUN
+on:
+  push:
+    branches: [cloud-macos-standalone-tun]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: OneXray
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          path: libXray
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: libXray/go.mod
+          cache-dependency-path: libXray/go.sum
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - name: Build libXray and the standalone relay
+        working-directory: libXray
+        run: |
+          python3 build/main.py apple go
+          mkdir -p ../OneXray/swift/all ../OneXray/assets/dat
+          ditto LibXray.xcframework ../OneXray/swift/all/LibXray.xcframework
+          ditto dat ../OneXray/assets/dat
+          for arch in arm64 amd64; do
+            GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go
+          done
+          xcrun lipo -create "$RUNNER_TEMP/relay-arm64" "$RUNNER_TEMP/relay-amd64" -output "$RUNNER_TEMP/OneXrayTunRelay"
+      - name: Check the authorization script and compile OneXray
+        working-directory: OneXray
+        run: |
+          python3 - <<'PYTHON'
+          import re, pathlib, os
+          text = pathlib.Path('lib/core/proxy/macos_tun_relay.dart').read_text()
+          path = pathlib.Path(os.environ['RUNNER_TEMP']) / 'relay.applescript'
+          path.write_text(re.search(r"static const _authorize = r\x27{3}(.*?)\x27{3};", text, re.S)[1])
+          PYTHON
+          osacompile -o "$RUNNER_TEMP/relay.scpt" "$RUNNER_TEMP/relay.applescript"
+          flutter pub get --enforce-lockfile
+          dart --packages=.dart_tool/package_config.json tool/ffigen.dart
+          flutter gen-l10n
+          flutter analyze --no-pub
+          signing_config="$RUNNER_TEMP/compile-only.xcconfig"
+          cat > "$signing_config" <<'XCCONFIG'
+          CODE_SIGNING_ALLOWED = NO
+          CODE_SIGNING_REQUIRED = NO
+          PROVISIONING_PROFILE_SPECIFIER =
+          PROVISIONING_PROFILE =
+          XCCONFIG
+          XCODE_XCCONFIG_FILE="$signing_config" flutter build macos --release --no-pub
+          app=build/macos/Build/Products/Release/OneXray.app
+          test -d "$app"
+          install -m 0755 "$RUNNER_TEMP/OneXrayTunRelay" "$app/Contents/Helpers/OneXrayTunRelay"
+      - name: Sign embedded Mach-O code and the app
+        run: |
+          test "$(uname -m)" = arm64
+          mkdir -p "$RUNNER_TEMP/test-package"
+          export APP_PATH="$GITHUB_WORKSPACE/OneXray/build/macos/Build/Products/Release/OneXray.app"
+          test -d "$APP_PATH"
+          python3 - <<'PY'
+          import os
+          import plistlib
+          from pathlib import Path
+          import subprocess
+
+          app = Path(os.environ["APP_PATH"])
+          extensions = {".app", ".appex", ".framework", ".xpc", ".systemextension", ".plugin"}
+          bundles = [app, *(path for path in app.rglob("*")
+                            if not path.is_symlink() and path.is_dir() and path.suffix in extensions)]
+          bundle_executables = set()
+          for bundle in bundles:
+              for relative in ("Contents/Info.plist", "Resources/Info.plist", "Info.plist"):
+                  plist = bundle / relative
+                  if plist.is_file():
+                      with plist.open("rb") as stream:
+                          executable = plistlib.load(stream).get("CFBundleExecutable")
+                      if executable:
+                          for candidate in (bundle / "Contents/MacOS" / executable, bundle / executable):
+                              if candidate.is_file():
+                                  bundle_executables.add(candidate.resolve())
+                      break
+
+          for path in app.rglob("*"):
+              if path.is_symlink() or not path.is_file() or path.resolve() in bundle_executables:
+                  continue
+              description = subprocess.check_output(["file", "-b", str(path)], text=True)
+              if "Mach-O" in description:
+                  subprocess.run(["codesign", "--force", "--sign", "-", str(path)], check=True)
+          for bundle in sorted(bundles, key=lambda path: -len(path.parts)):
+              subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+          PY
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/test-package/OneXray-26.11.7-macos-standalone-tun-test.zip"
+      - name: Verify the extracted package and launch on Apple Silicon
+        run: |
+          cd "$RUNNER_TEMP/test-package"
+          zip=OneXray-26.11.7-macos-standalone-tun-test.zip
+          unzip -tq "$zip"
+          ditto -x -k "$zip" "$RUNNER_TEMP/extracted"
+          app="$RUNNER_TEMP/extracted/OneXray.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          executable="$app/Contents/MacOS/$binary"
+          archs=$(xcrun lipo -archs "$executable")
+          grep -qw arm64 <<< "$archs"
+          grep -qw x86_64 <<< "$archs"
+          "$executable" >"$RUNNER_TEMP/launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          sleep 8
+          if ! kill -0 "$pid" 2>/dev/null; then
+            tail -60 "$RUNNER_TEMP/launch.log"
+            exit 1
+          fi
+          echo 'Arm64 executable survived startup'
+          shasum -a 256 "$zip" > SHA256SUMS-macos-standalone-tun
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OneXray-macOS-standalone-tun-test
+          path: ${{ runner.temp }}/test-package/
+          if-no-files-found: error

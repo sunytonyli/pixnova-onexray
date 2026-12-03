@@ -213,6 +213,8 @@ class ConnectionPreparation {
       originalSelectionName = source.name;
     }
     final proxyMode = policy.usesProxy(platform);
+    final standaloneTun = policy.usesStandaloneTun(platform);
+    final relayInterface = standaloneTun ? await _macDefaultInterface() : null;
     final requirements = ConnectionPlatformRequirements(platform: platform);
     await requirements.ensureOutboundInterface(
       policy.xrayOutboundInterfaceName,
@@ -433,7 +435,10 @@ class ConnectionPreparation {
         dialing: effectivePolicy.dialing,
         tunDnsIpv4Address: runtimeDns.ipv4Address,
         tunDnsIpv6Address: runtimeDns.ipv6Address,
-        interfaceName: proxyMode ? '' : policy.xrayOutboundInterfaceName,
+        interfaceName:
+            relayInterface ??
+            (proxyMode ? '' : policy.xrayOutboundInterfaceName),
+        standaloneTun: standaloneTun,
         logEnabled: policy.logEnabled,
         logLevel: policy.logLevel,
         dnsLog: policy.recordDns,
@@ -487,8 +492,11 @@ class ConnectionPreparation {
           payload: RunXrayRequest(compiled.xrayJson).toJson(),
         ).toJson(),
       ),
-      captureMode: proxyMode ? 'proxy' : 'tun',
-      autoSetSystemProxy: proxyMode && policy.autoSetSystemProxy,
+      captureMode: standaloneTun
+          ? 'standaloneTun'
+          : (proxyMode ? 'proxy' : 'tun'),
+      autoSetSystemProxy:
+          proxyMode && !standaloneTun && policy.autoSetSystemProxy,
     );
     return ConnectionRuntime.create(
       configuration: configuration,
@@ -501,4 +509,22 @@ class ConnectionPreparation {
       apnsProxyPresetApplied: apnsProxyPresetApplied,
     );
   }
+}
+
+Future<String> _macDefaultInterface() async {
+  final result = await Process.run('/sbin/route', ['-n', 'get', 'default']);
+  final interface = RegExp(
+    r'^\s*interface:\s*(\S+)',
+    multiLine: true,
+  ).firstMatch(result.stdout as String)?.group(1);
+  if (result.exitCode != 0 ||
+      interface == null ||
+      !RegExp(r'^[a-z][a-z0-9]*[0-9]$').hasMatch(interface) ||
+      interface.startsWith('utun') ||
+      interface.startsWith('lo')) {
+    throw StateError(
+      'Could not determine the physical macOS network interface.',
+    );
+  }
+  return interface;
 }

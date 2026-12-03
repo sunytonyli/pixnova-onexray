@@ -19,7 +19,7 @@ ConnectionPlatform get connectionPlatform => switch (Platform.operatingSystem) {
 
 enum TunnelDnsField { ipv4, ipv6, serverName }
 
-enum CaptureMode { tun, proxy }
+enum CaptureMode { tun, proxy, standaloneTun }
 
 final class TunnelDnsValidationException extends FormatException {
   final TunnelDnsField field;
@@ -95,7 +95,7 @@ final class PlatformPolicy {
         password: sharing['password'] as String,
       ));
     }
-    if (policy['captureMode'] == 'proxy' &&
+    if (policy['captureMode'] != 'tun' &&
         sharing['enabled'] == true &&
         proxyPort == port) {
       throw const FormatException(
@@ -122,11 +122,15 @@ final class PlatformPolicy {
       CaptureMode.values.byName(toJson()['captureMode'] as String);
   bool get autoSetSystemProxy => toJson()['autoSetSystemProxy'] as bool;
   int get proxyPort => toJson()['proxyPort'] as int;
+  bool usesStandaloneTun(ConnectionPlatform platform) =>
+      platform == ConnectionPlatform.macos &&
+      captureMode == CaptureMode.standaloneTun;
   bool usesProxy(ConnectionPlatform platform) =>
-      captureMode == CaptureMode.proxy &&
-      (platform == ConnectionPlatform.macos ||
-          platform == ConnectionPlatform.windows ||
-          platform == ConnectionPlatform.linux);
+      usesStandaloneTun(platform) ||
+      (captureMode == CaptureMode.proxy &&
+          (platform == ConnectionPlatform.macos ||
+              platform == ConnectionPlatform.windows ||
+              platform == ConnectionPlatform.linux));
   ServerDialingSettings get dialing => ServerDialingSettings.fromJson(
     toJson()['dialing'] as Map<String, dynamic>,
   );

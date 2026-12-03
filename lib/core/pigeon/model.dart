@@ -28,11 +28,18 @@ class StartVpnRequest {
 
   factory StartVpnRequest.fromJson(Map<String, dynamic> json) {
     final request = _$StartVpnRequestFromJson(json);
-    if (!const {'tun', 'proxy'}.contains(request.captureMode)) {
+    if (!const {
+      'tun',
+      'proxy',
+      'standaloneTun',
+    }.contains(request.captureMode)) {
       throw const FormatException('Invalid capture mode');
     }
     return request;
   }
+
+  bool get usesDesktopProxy => captureMode == 'proxy' || isStandaloneTun;
+  bool get isStandaloneTun => captureMode == 'standaloneTun';
 
   Map<String, dynamic> toJson() => _$StartVpnRequestToJson(this);
 }

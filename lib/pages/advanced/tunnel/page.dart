@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:onexray/core/proxy/macos_tun_relay.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -356,6 +357,9 @@ class VpnTunnelPane extends StatelessWidget {
             entries: {
               CaptureMode.tun: l.desktopVpnTunnel,
               CaptureMode.proxy: l.desktopLocalProxy,
+              if (MacTunRelay.available ||
+                  controller.value['captureMode'] == 'standaloneTun')
+                CaptureMode.standaloneTun: l.desktopStandaloneTun,
             },
             onChanged: controller.blocked
                 ? null

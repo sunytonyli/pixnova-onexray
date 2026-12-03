@@ -242,7 +242,7 @@ class ConnectionRuntimeHost {
       final request = StartVpnRequest.fromJson(
         _jsonObject(await file.readAsString()),
       );
-      if (request.captureMode != (proxy ? 'proxy' : 'tun')) return null;
+      if (request.usesDesktopProxy != proxy) return null;
       final runtime = ConnectionRuntime.fromRequest(request);
       return runtime.isProxy == proxy ? runtime : null;
     } on Exception {

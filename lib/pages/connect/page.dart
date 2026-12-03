@@ -75,6 +75,9 @@ class _ConnectPageState extends State<ConnectPage> {
                 proxyMode: state.configuration.policy.usesProxy(
                   connectionPlatform,
                 ),
+                standaloneTun: state.configuration.policy.usesStandaloneTun(
+                  connectionPlatform,
+                ),
                 proxyPort: state.configuration.policy.proxyPort,
                 trafficBuilder: (desktop) =>
                     BlocSelector<

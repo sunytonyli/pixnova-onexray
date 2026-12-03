@@ -17,7 +17,12 @@ final class AppHostApi: @preconcurrency BridgeHostApi {
     }
     
     func getTunFilesDir(completion: @escaping (Result<String, any Error>) -> Void) {
-        if let groupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId()) {
+        #if os(macOS)
+        let runtimeDirectory = DesktopProxyHost.runtimeDirectory()
+        #else
+        let runtimeDirectory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId())
+        #endif
+        if let groupUrl = runtimeDirectory {
             let path = groupUrl.path(percentEncoded: false)
             completion(.success(path))
         } else {

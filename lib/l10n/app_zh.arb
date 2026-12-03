@@ -3,6 +3,7 @@
   "desktopAllViaProxy": "全部代理流量",
   "desktopAllViaProxyDescription": "通过所选服务器转发所有代理请求。",
   "desktopCaptureMode": "连接方式",
+  "desktopStandaloneTun": "独立 TUN",
   "desktopVpnTunnel": "VPN 隧道",
   "desktopLocalProxy": "本地代理",
   "desktopProxyPort": "代理端口",

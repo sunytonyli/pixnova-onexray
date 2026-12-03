@@ -126,6 +126,7 @@ class RuntimeOptions {
   final String tunDnsIpv4Address;
   final String tunDnsIpv6Address;
   final String interfaceName;
+  final bool standaloneTun;
   final bool logEnabled;
   final bool logFilesSupported;
   final String logLevel;
@@ -148,12 +149,21 @@ class RuntimeOptions {
     this.tunDnsIpv4Address = '8.8.8.8',
     this.tunDnsIpv6Address = '2001:4860:4860::8888',
     this.interfaceName = '',
+    this.standaloneTun = false,
     this.logEnabled = false,
     this.logFilesSupported = true,
     this.logLevel = 'warning',
     this.dnsLog = true,
     this.maskAddress = '',
   }) : windowsMode = windowsMode ?? windowsBuildMode {
+    if (standaloneTun &&
+        (!proxyMode ||
+            platform != ConnectionPlatform.macos ||
+            interfaceName.isEmpty)) {
+      throw const FormatException(
+        'Standalone TUN requires a physical macOS interface',
+      );
+    }
     if (proxyMode &&
         !const {
           ConnectionPlatform.macos,
@@ -469,22 +479,12 @@ class ConnectionCompiler {
       final bootstrapDomains = ManagedServerDialing.apply(
         outbounds: outbounds,
         settings: options.dialing.effective(ipv6: options.ipv6),
-        interfaceName:
-            !options.proxyMode &&
-                (options.platform == ConnectionPlatform.windows ||
-                    options.platform == ConnectionPlatform.linux)
-            ? options.interfaceName
-            : null,
+        interfaceName: _boundInterface(options),
       );
       outbounds.addAll([
         createFreedomOutbound(
           tag: 'direct',
-          interfaceName:
-              !options.proxyMode &&
-                  (options.platform == ConnectionPlatform.windows ||
-                      options.platform == ConnectionPlatform.linux)
-              ? options.interfaceName
-              : null,
+          interfaceName: _boundInterface(options),
         ).toJson(),
         createBlackholeOutbound(tag: 'block').toJson(),
       ]);
@@ -924,14 +924,21 @@ class ConnectionCompiler {
     Map<String, dynamic> sockopt,
     RuntimeOptions options,
   ) {
-    if (!options.proxyMode &&
-        (options.platform == ConnectionPlatform.windows ||
-            options.platform == ConnectionPlatform.linux)) {
-      sockopt['interface'] = options.interfaceName;
+    final interface = _boundInterface(options);
+    if (interface != null) {
+      sockopt['interface'] = interface;
     } else {
       sockopt.remove('interface');
     }
   }
+
+  static String? _boundInterface(RuntimeOptions options) =>
+      options.standaloneTun ||
+          (!options.proxyMode &&
+              (options.platform == ConnectionPlatform.windows ||
+                  options.platform == ConnectionPlatform.linux))
+      ? options.interfaceName
+      : null;
 
   static bool portIncludes(Object? value, int port) {
     if (value == null) return false;

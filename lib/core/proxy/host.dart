@@ -8,6 +8,7 @@ import 'package:onexray/core/pigeon/model.dart';
 import 'package:onexray/core/proxy/core_session.dart';
 import 'package:onexray/core/proxy/gnome_proxy.dart';
 import 'package:onexray/core/proxy/journal.dart';
+import 'package:onexray/core/proxy/macos_tun_relay.dart';
 import 'package:onexray/core/proxy/system_proxy.dart';
 import 'package:onexray/core/proxy/windows_proxy.dart';
 import 'package:path_provider/path_provider.dart';
@@ -77,6 +78,7 @@ final class DesktopProxyHost {
             ));
   late final _store =
       _storeOverride ?? FileProxyJournalStore(_journalDirectory);
+  final _tunRelay = MacTunRelay();
   Future<void> _tail = Future.value();
   bool _loaded = false;
   bool _watching = false;
@@ -146,6 +148,26 @@ final class DesktopProxyHost {
     _loaded = true;
     if (!_watching) {
       _watching = true;
+      _tunRelay.exits.listen((_) {
+        unawaited(
+          _serial(() async {
+            if (_record?['standaloneTun'] != true || _tunRelay.isRunning)
+              return;
+            try {
+              await _finishEnded();
+            } catch (_) {
+              // _finishEnded preserves the error for the coordinator.
+            }
+            try {
+              await (_notifyOverride ?? AppFlutterApi().vpnStatusChanged)(
+                VpnStatus.disconnected,
+              );
+            } catch (_) {
+              // State remains queryable after the observer is disposed.
+            }
+          }),
+        );
+      });
       _core.exits.listen((_) {
         unawaited(
           _serial(() async {
@@ -188,6 +210,11 @@ final class DesktopProxyHost {
       if (_record != null || await _core.isRunning()) {
         return _failed('The previous local proxy session must stop first.');
       }
+      if (request.isStandaloneTun && !MacTunRelay.available) {
+        return _failed(
+          'This build does not include the standalone macOS TUN relay.',
+        );
+      }
       final port = int.tryParse(request.socksPort ?? '');
       if (port == null ||
           port < 1024 ||
@@ -218,10 +245,18 @@ final class DesktopProxyHost {
         'adapter': _adapter.id,
         'phase': 'prepared',
         'core': _core.identity,
+        if (request.isStandaloneTun) 'standaloneTun': true,
         'before': ?before,
         'expected': ?expected,
       });
       await (_readyOverride ?? waitForProxyListener)(port, _core.isRunning);
+      if (request.isStandaloneTun) {
+        await _tunRelay.start(
+          port: port,
+          ipv6: request.tun?.enableIPv6 == true,
+        );
+      }
+
       if (autoSetSystemProxy) {
         if (!proxyValuesEqual(await _adapter.read(), before)) {
           throw StateError('System proxy settings changed during startup.');
@@ -245,6 +280,7 @@ final class DesktopProxyHost {
       // A failed lock/recovery/capability/preflight owns no new Core or journal.
       if (!startedAttempt) return _failed(original);
       try {
+        await _tunRelay.stop();
         if (_record != null) await _restoreSettings();
         await _core.stop();
         await _clear();
@@ -262,6 +298,7 @@ final class DesktopProxyHost {
       if (!_desktop) return _success(VpnStatus.disconnected);
       try {
         await _load();
+        await _tunRelay.stop();
         await _restoreSettings(); // Never close a listener before owned settings.
         await _core.stop();
         await _clear();
@@ -277,7 +314,9 @@ final class DesktopProxyHost {
     if (!_desktop) return _success(VpnStatus.disconnected);
     try {
       await _load();
-      final running = await _core.isRunning();
+      final running =
+          await _core.isRunning() &&
+          (_record?['standaloneTun'] != true || _tunRelay.isRunning);
       if (!running && _record != null) await _finishEnded();
       _systemProxyActive =
           running &&
@@ -293,6 +332,7 @@ final class DesktopProxyHost {
 
   Future<void> _finishEnded() async {
     try {
+      await _tunRelay.stop();
       await _restoreSettings();
       await _core.stop();
       await _clear();

@@ -20,6 +20,7 @@ enum SetupAction {
   chooseRegion,
   useTunnel,
   useProxy,
+  useStandaloneTun,
   finish,
   retry,
   openDataFolder,
@@ -94,13 +95,19 @@ class SetupController extends PageCubit<SetupPageState> {
       return;
     }
     if (state.busy) return;
-    if (action == SetupAction.useTunnel || action == SetupAction.useProxy) {
+    if ({
+      SetupAction.useTunnel,
+      SetupAction.useProxy,
+      SetupAction.useStandaloneTun,
+    }.contains(action)) {
       if (service.supportsProxy) {
         emit(
           state.copyWith(
-            captureMode: action == SetupAction.useProxy
-                ? CaptureMode.proxy
-                : CaptureMode.tun,
+            captureMode: switch (action) {
+              SetupAction.useProxy => CaptureMode.proxy,
+              SetupAction.useStandaloneTun => CaptureMode.standaloneTun,
+              _ => CaptureMode.tun,
+            },
             clearFailure: true,
           ),
         );
@@ -119,7 +126,9 @@ class SetupController extends PageCubit<SetupPageState> {
         unawaited(acceptPrivacy());
       case SetupAction.privacy || SetupAction.back:
         break;
-      case SetupAction.useTunnel || SetupAction.useProxy:
+      case SetupAction.useTunnel ||
+          SetupAction.useProxy ||
+          SetupAction.useStandaloneTun:
         break;
       case SetupAction.chooseInterface:
         unawaited(chooseInterface(context));

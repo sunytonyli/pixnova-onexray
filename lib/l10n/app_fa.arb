@@ -3,6 +3,7 @@
   "desktopAllViaProxy": "همهٔ ترافیک پروکسی",
   "desktopAllViaProxyDescription": "همهٔ درخواست‌های پروکسی از طریق سرورهای انتخاب‌شده هدایت می‌شوند.",
   "desktopCaptureMode": "حالت اتصال",
+  "desktopStandaloneTun": "تونل مستقل TUN",
   "desktopVpnTunnel": "تونل VPN",
   "desktopLocalProxy": "پروکسی محلی",
   "desktopProxyPort": "درگاه پروکسی",

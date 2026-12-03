@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/proxy/macos_tun_relay.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/launch/setup/controller.dart';
 import 'package:onexray/pages/launch/setup/selectors.dart';
@@ -148,16 +149,20 @@ class SetupView extends StatelessWidget {
               entries: {
                 CaptureMode.tun: l.desktopVpnTunnel,
                 CaptureMode.proxy: l.desktopLocalProxy,
+                if (MacTunRelay.available ||
+                    state.captureMode == CaptureMode.standaloneTun)
+                  CaptureMode.standaloneTun: l.desktopStandaloneTun,
               },
               onChanged: state.busy
                   ? null
                   : (mode) {
                       if (mode != null) {
-                        onAction(
-                          mode == CaptureMode.proxy
-                              ? SetupAction.useProxy
-                              : SetupAction.useTunnel,
-                        );
+                        onAction(switch (mode) {
+                          CaptureMode.proxy => SetupAction.useProxy,
+                          CaptureMode.standaloneTun =>
+                            SetupAction.useStandaloneTun,
+                          CaptureMode.tun => SetupAction.useTunnel,
+                        });
                       }
                     },
             ),

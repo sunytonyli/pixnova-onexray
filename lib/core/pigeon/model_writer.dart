@@ -10,7 +10,7 @@ extension StartVpnRequestWriter on StartVpnRequest {
   Future<void> writeToStartFile() async {
     final filePath = switch (captureMode) {
       'tun' => VpnConstants.startPath,
-      'proxy' => VpnConstants.proxyStartPath,
+      'proxy' || 'standaloneTun' => VpnConstants.proxyStartPath,
       _ => throw const FormatException('Invalid capture mode'),
     };
     final data = JsonTool.encoder.convert(toJson());

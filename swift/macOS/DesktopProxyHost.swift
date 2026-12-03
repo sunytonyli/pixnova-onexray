@@ -4,6 +4,18 @@ import Foundation
 @MainActor
 final class DesktopProxyHost {
     static let shared = DesktopProxyHost()
+
+    // The optional test build keeps its runtime data in a private directory.
+    // Store/distribution builds without the relay retain their shared data root.
+    static func runtimeDirectory() -> URL? {
+        let relay = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/OneXrayTunRelay")
+        if FileManager.default.isExecutableFile(atPath: relay.path) {
+            return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+                .first?.appendingPathComponent("OneXrayStandalone", isDirectory: true)
+        }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId())
+    }
+
     private var process: DesktopProxyProcess?
     private var processGeneration: UInt64?
     private var generation: UInt64 = 0
@@ -38,11 +50,11 @@ final class DesktopProxyHost {
         do {
             guard requestJson.utf8.count <= 32 * 1024 * 1024,
                   let request = try? JSONDecoder().decode(StartVpnRequest.self, from: Data(requestJson.utf8)),
-                  request.captureMode == "proxy",
+                  request.captureMode == "proxy" || request.captureMode == "standaloneTun",
                   let invokeText = request.coreInvokeText,
                   let portText = request.socksPort,
                   let port = Int(portText), (1024...65535).contains(port),
-                  let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId()) else {
+                  let group = Self.runtimeDirectory() else {
                 throw ProxyHelperFailure.invalidRequest
             }
             let helper = Bundle.main.bundleURL

@@ -186,7 +186,10 @@ class PolicyEditorController extends PageCubit<PolicyEditorPageState> {
   ConnectionPlatform get platform => service.platform;
   bool get supportsWindowsSystemVpn => service.supportsWindowsSystemVpn;
   bool get supportsProxy => service.supportsProxy;
-  bool get proxyMode => supportsProxy && value['captureMode'] == 'proxy';
+  bool get proxyMode =>
+      supportsProxy &&
+      (value['captureMode'] == 'proxy' ||
+          value['captureMode'] == 'standaloneTun');
   bool get activeProxy => state.connection.runtime?.isProxy ?? proxyMode;
 
   Future<void> loadProxyCapability() async {

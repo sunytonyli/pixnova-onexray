@@ -3,6 +3,7 @@
   "desktopAllViaProxy": "Весь трафик прокси",
   "desktopAllViaProxyDescription": "Направлять все запросы прокси через выбранные серверы.",
   "desktopCaptureMode": "Режим подключения",
+  "desktopStandaloneTun": "Автономный TUN",
   "desktopVpnTunnel": "VPN-туннель",
   "desktopLocalProxy": "Локальный прокси",
   "desktopProxyPort": "Порт прокси",

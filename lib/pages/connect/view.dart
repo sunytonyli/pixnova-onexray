@@ -38,6 +38,7 @@ class ConnectView extends StatelessWidget {
     this.methodEnabled = true,
     this.showCaptureMode = false,
     this.proxyMode = false,
+    this.standaloneTun = false,
     this.proxyPort = 10808,
     required this.onConnection,
     required this.onAddServers,
@@ -62,6 +63,7 @@ class ConnectView extends StatelessWidget {
   final bool methodEnabled;
   final bool showCaptureMode;
   final bool proxyMode;
+  final bool standaloneTun;
   final int proxyPort;
   final VoidCallback onConnection, onAddServers, onServer, onMethod;
   final int providerConfigurationCount;
@@ -192,7 +194,11 @@ class ConnectView extends StatelessWidget {
                       choice(
                         _proxy ? LucideIcons.network : LucideIcons.shield,
                         l.desktopCaptureMode,
-                        _proxy ? l.desktopLocalProxy : l.desktopVpnTunnel,
+                        (view.runtime?.request.isStandaloneTun ?? standaloneTun)
+                            ? l.desktopStandaloneTun
+                            : (_proxy
+                                  ? l.desktopLocalProxy
+                                  : l.desktopVpnTunnel),
                         null,
                         null,
                         includeLabel: false,

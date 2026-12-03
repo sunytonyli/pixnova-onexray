@@ -327,7 +327,7 @@ class ConnectionRuntime {
   String get identity =>
       '${startedAt.microsecondsSinceEpoch}:${request.metricsPort}';
   bool get isProxy =>
-      request.captureMode == 'proxy' &&
+      request.usesDesktopProxy &&
       const {
         ConnectionPlatform.macos,
         ConnectionPlatform.windows,
