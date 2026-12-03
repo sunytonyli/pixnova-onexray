@@ -10,6 +10,7 @@ import 'package:onexray/service/advanced/tunnel/interface.dart';
 import 'package:onexray/service/connect/runtime.dart';
 import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/launch/setup.dart';
+import 'package:onexray/service/launch/storage_preparation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -91,6 +92,33 @@ void main() {
     failSave = false;
     await setup.finish(interfaceName: '');
     expect(await setup.currentStep(), SetupStep.complete);
+  });
+
+  test('a new standalone macOS install offers TUN in Setup', () async {
+    await StoragePreparation.applyStandaloneTunDefault(db, newDatabase: true);
+    expect(
+      (await setup.configuration()).policy.captureMode,
+      CaptureMode.standaloneTun,
+    );
+  });
+
+  test('an upgrade switches local proxy to standalone TUN only once', () async {
+    final proxy = ConnectionConfiguration(
+      policy: PlatformPolicy.fromJson({
+        'captureMode': CaptureMode.proxy.name,
+        'proxyPort': 10908,
+      }),
+    );
+    await db.connectionConfigDao.commit(configurationJson: proxy.encode());
+
+    await StoragePreparation.applyStandaloneTunDefault(db, newDatabase: false);
+    final upgraded = await setup.configuration();
+    expect(upgraded.policy.captureMode, CaptureMode.standaloneTun);
+    expect(upgraded.policy.proxyPort, 10908);
+
+    await db.connectionConfigDao.commit(configurationJson: proxy.encode());
+    await StoragePreparation.applyStandaloneTunDefault(db, newDatabase: false);
+    expect((await setup.configuration()).policy.captureMode, CaptureMode.proxy);
   });
 
   for (final regions in <List<String>?>[

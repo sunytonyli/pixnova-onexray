@@ -41,6 +41,15 @@ class PreferencesKey {
     await _prefs.setBool(_firstRun, value);
   }
 
+  static const _macStandaloneTunDefaultApplied =
+      '${_namespace}macStandaloneTunDefaultApplied';
+
+  Future<bool> readMacStandaloneTunDefaultApplied() async =>
+      await _prefs.getBool(_macStandaloneTunDefaultApplied) ?? false;
+
+  Future<void> saveMacStandaloneTunDefaultApplied() =>
+      _prefs.setBool(_macStandaloneTunDefaultApplied, true);
+
   static const _appUpdateLastCheckTimestamp =
       "${_namespace}appUpdateLastCheckTimestamp";
 

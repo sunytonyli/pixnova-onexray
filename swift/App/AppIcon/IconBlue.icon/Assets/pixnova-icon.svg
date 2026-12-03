@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="nova" x1="182.6" y1="101" x2="143.4" y2="328" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c33ff7"></stop>
+      <stop offset="0.106" stop-color="#ae33f5"></stop>
+      <stop offset="0.176" stop-color="#9e2ef6"></stop>
+      <stop offset="0.247" stop-color="#923cf5"></stop>
+      <stop offset="0.319" stop-color="#784af5"></stop>
+      <stop offset="0.392" stop-color="#7157f8"></stop>
+      <stop offset="0.463" stop-color="#6a5efa"></stop>
+      <stop offset="0.533" stop-color="#5e61fb"></stop>
+      <stop offset="0.604" stop-color="#536dfc"></stop>
+      <stop offset="0.676" stop-color="#4b7efb"></stop>
+      <stop offset="0.749" stop-color="#5499fb"></stop>
+      <stop offset="0.819" stop-color="#3caefc"></stop>
+      <stop offset="0.89" stop-color="#2ac5fd"></stop>
+      <stop offset="1" stop-color="#2cdcfc"></stop>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" rx="230" fill="#FFFFFF"></rect>
+  <g transform="translate(108.78 39.77) scale(2.3274)">
+  <path d="M125.91 101.34 L128.53 101.56 L130.59 102.59 L130.81 106.52 L129.98 120.64 L130.75 122.97 L132.64 123.55 L137.30 122.91 L141.38 123.75 L142.56 123.52 L143.69 122.55 L146.58 116.00 L148.03 108.97 L149.31 105.47 L151.47 103.47 L155.64 102.84 L186.06 102.09 L211.66 103.13 L223.80 106.17 L232.44 109.53 L236.95 111.88 L246.41 118.16 L255.69 126.03 L262.59 133.91 L267.55 142.31 L271.81 152.84 L275.09 165.02 L276.50 177.38 L276.28 189.59 L274.31 205.81 L272.42 213.86 L270.34 218.97 L264.72 228.34 L259.23 236.22 L253.31 243.09 L246.73 249.11 L234.41 257.31 L226.38 261.39 L219.47 263.91 L205.11 265.38 L162.19 266.53 L157.56 266.91 L154.38 268.08 L150.06 272.06 L148.25 276.67 L146.17 294.52 L141.50 319.20 L139.59 326.72 L136.38 327.30 L113.97 327.81 L106.47 327.73 L98.41 326.97 L97.48 324.92 L97.38 320.19 L102.97 278.28 L110.94 227.05 L112.28 220.44 L112.97 219.06 L115.05 216.83 L118.80 214.47 L118.64 213.53 L115.66 211.28 L114.41 209.30 L113.84 206.52 L114.78 198.56 L115.59 195.19 L117.22 191.44 L120.88 190.59 L130.22 190.69 L137.20 191.45 L141.56 192.91 L143.02 197.22 L143.58 209.52 L143.86 212.17 L144.75 214.25 L149.59 214.45 L172.45 213.03 L193.94 213.19 L202.53 212.47 L206.77 210.95 L212.06 207.63 L215.45 204.05 L220.48 196.53 L222.31 192.09 L222.92 188.00 L222.78 180.22 L221.00 172.91 L218.45 168.73 L216.36 166.58 L210.53 162.13 L204.23 160.39 L194.83 159.17 L182.31 158.47 L145.52 158.47 L131.11 159.73 L121.38 159.00 L117.41 158.13 L114.72 156.88 L113.31 155.25 L113.41 150.58 L116.88 134.89 L116.88 130.75 L114.56 129.86 L105.00 129.34 L99.53 128.19 L98.06 127.09 L97.44 125.66 L97.83 119.83 L100.41 110.06 L102.89 105.98 L106.30 103.20 L110.63 101.72 L123.52 101.34Z" fill="url(#nova)"></path>
+  <rect x="83" y="78" width="19" height="18" rx="3.2" fill="#e626f5" stroke="#c400d6" stroke-width="0.7" stroke-opacity="0.45"></rect>
+  <rect x="70" y="123" width="21" height="20" rx="3.6" fill="#d22df2" stroke="#a800d8" stroke-width="0.7" stroke-opacity="0.45"></rect>
+  <rect x="87" y="171" width="21" height="21" rx="3.8" fill="#9228f3" stroke="#6a00e0" stroke-width="0.7" stroke-opacity="0.45"></rect>
+  <rect x="135" y="161" width="19" height="18" rx="3.2" fill="#7f36ed" stroke="#5500dc" stroke-width="0.7" stroke-opacity="0.45"></rect>
+  </g>
+</svg>

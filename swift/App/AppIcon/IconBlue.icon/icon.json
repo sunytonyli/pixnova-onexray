@@ -1,13 +1,13 @@
 {
   "fill" : {
-    "solid" : "extended-srgb:0.00000,0.47843,1.00000,1.00000"
+    "solid" : "extended-srgb:1.00000,1.00000,1.00000,1.00000"
   },
   "groups" : [
     {
       "layers" : [
         {
-          "image-name" : "mark-white.svg",
-          "name" : "mark-white"
+          "image-name" : "pixnova-icon.svg",
+          "name" : "Pixnova"
         }
       ],
       "position" : {
@@ -19,10 +19,10 @@
       },
       "shadow" : {
         "kind" : "neutral",
-        "opacity" : 0.5
+        "opacity" : 0
       },
       "translucency" : {
-        "enabled" : true,
+        "enabled" : false,
         "value" : 0.5
       }
     }
