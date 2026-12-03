@@ -1,0 +1,77 @@
+name: OneXray iOS device compile
+
+on:
+  push:
+    branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-ios-build.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: f6e128e035ea8fdb9d239ee6d26698be463935bd
+          path: OneXray
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          path: libXray
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: libXray/go.mod
+          cache-dependency-path: libXray/go.sum
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - name: Build libXray and stage assets
+        working-directory: libXray
+        run: |
+          python3 build/main.py apple go
+          mkdir -p ../OneXray/swift/all ../OneXray/assets/dat
+          ditto LibXray.xcframework ../OneXray/swift/all/LibXray.xcframework
+          ditto dat ../OneXray/assets/dat
+      - name: Compile the iOS device app
+        working-directory: OneXray
+        run: |
+          flutter pub get --enforce-lockfile
+          dart --packages=.dart_tool/package_config.json tool/ffigen.dart
+          flutter build ios --release --no-pub --no-codesign
+      - name: Validate the app and package an unsigned IPA
+        working-directory: OneXray
+        run: |
+          apps=(build/ios/iphoneos/*.app)
+          test "${#apps[@]}" -eq 1
+          app="${apps[0]}"
+          test -d "$app"
+          for bundle in "$app" "$app/PlugIns/tunnel.appex" "$app/PlugIns/widgetExtension.appex"; do
+            test -d "$bundle"
+            executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$bundle/Info.plist")
+            xcrun lipo -archs "$bundle/$executable" | grep -w arm64
+            xcrun vtool -show-build "$bundle/$executable" | grep -E 'platform +IOS$'
+          done
+          staging=$(mktemp -d "$RUNNER_TEMP/ipa.XXXXXX")
+          mkdir -p "$staging/Payload" "$RUNNER_TEMP/ios-output"
+          ditto "$app" "$staging/Payload/${app##*/}"
+          output="$RUNNER_TEMP/ios-output/OneXray-26.11.7-ios-unsigned.ipa"
+          ditto -c -k --keepParent "$staging/Payload" "$output"
+          unzip -tq "$output"
+          cd "$RUNNER_TEMP/ios-output"
+          shasum -a 256 OneXray-26.11.7-ios-unsigned.ipa > SHA256SUMS-ios
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OneXray-26.11.7-ios-unsigned
+          path: ${{ runner.temp }}/ios-output/
+          if-no-files-found: error
