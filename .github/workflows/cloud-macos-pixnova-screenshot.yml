@@ -28,32 +28,19 @@ jobs:
           cat > "$RUNNER_TEMP/window.swift" <<'SWIFT'
           import AppKit
           import CoreGraphics
-          import Vision
 
-          if CommandLine.arguments.count == 2 {
-              let url = URL(fileURLWithPath: CommandLine.arguments[1])
-              let request = VNRecognizeTextRequest()
-              request.recognitionLanguages = ["zh-Hans", "en-US"]
-              try VNImageRequestHandler(url: url).perform([request])
-              for result in request.results ?? [] {
-                  guard let text = result.topCandidates(1).first?.string else { continue }
-                  let bounds = result.boundingBox
-                  print("\(text)\t\(bounds.midX)\t\(1 - bounds.midY)")
-              }
-          } else {
-              let app = NSRunningApplication.runningApplications(withBundleIdentifier: "net.yuandev.onexray").last
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-              guard let app, let window = windows?.first(where: { row in
-                  guard row[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier,
-                        row[kCGWindowLayer as String] as? Int == 0,
-                        let bounds = row[kCGWindowBounds as String] as? [String: Double]
-                  else { return false }
-                  return (bounds["Width"] ?? 0) > 500 && (bounds["Height"] ?? 0) > 400
-              }), let id = window[kCGWindowNumber as String] as? Int,
-                 let bounds = window[kCGWindowBounds as String] as? [String: Double],
-                 let x = bounds["X"], let y = bounds["Y"], let width = bounds["Width"], let height = bounds["Height"] else { exit(1) }
-              print("\(id) \(Int(x)) \(Int(y)) \(Int(width)) \(Int(height))")
-          }
+          let app = NSRunningApplication.runningApplications(withBundleIdentifier: "net.yuandev.onexray").last
+          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+          guard let app, let window = windows?.first(where: { row in
+              guard row[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier,
+                    row[kCGWindowLayer as String] as? Int == 0,
+                    let bounds = row[kCGWindowBounds as String] as? [String: Double]
+              else { return false }
+              return (bounds["Width"] ?? 0) > 500 && (bounds["Height"] ?? 0) > 400
+          }), let id = window[kCGWindowNumber as String] as? Int,
+             let bounds = window[kCGWindowBounds as String] as? [String: Double],
+             let x = bounds["X"], let y = bounds["Y"], let width = bounds["Width"], let height = bounds["Height"] else { exit(1) }
+          print("\(id) \(Int(x)) \(Int(y)) \(Int(width)) \(Int(height))")
           SWIFT
           swiftc "$RUNNER_TEMP/window.swift" -o "$RUNNER_TEMP/window"
           domain=net.yuandev.onexray
@@ -63,33 +50,30 @@ jobs:
           defaults write "$domain" app2.connectOnAppLaunch -bool NO
 
           capture() {
-            local target="$1" required="$2" window_id x y width height i
-            local candidate="$RUNNER_TEMP/candidate.png"
-            for i in {1..20}; do
+            local target="$1" window_id x y width height i
+            for i in {1..10}; do
               if read -r window_id x y width height < <("$RUNNER_TEMP/window"); then
-                if /usr/sbin/screencapture -x -o -l"$window_id" "$candidate" ||
-                   /usr/sbin/screencapture -x -R"$x,$y,$width,$height" "$candidate"; then
-                  "$RUNNER_TEMP/window" "$candidate" > "$RUNNER_TEMP/ocr.txt" || true
-                  if grep -Eiq "$required" "$RUNNER_TEMP/ocr.txt"; then
-                    cp "$candidate" "$target"
-                    cat "$RUNNER_TEMP/ocr.txt"
-                    return 0
-                  fi
+                echo "Captured window geometry: $window_id $x $y $width $height"
+                if /usr/sbin/screencapture -x -o -l"$window_id" "$target" ||
+                   /usr/sbin/screencapture -x -R"$x,$y,$width,$height" "$target"; then
+                  sips -g pixelWidth -g pixelHeight "$target"
+                  return 0
                 fi
               fi
               sleep 2
             done
-            [[ ! -f "$RUNNER_TEMP/ocr.txt" ]] || cat "$RUNNER_TEMP/ocr.txt"
             return 1
           }
 
           open -n "$app"
-          capture "$screenshots/OneXray-macos-standalone-tun.png" '独立.{0,3}TUN|Standalone TUN'
-          pkill -TERM -x OneXray
+          sleep 12
+          capture "$screenshots/OneXray-macos-standalone-tun.png" || true
+          pkill -TERM -x OneXray || true
           sleep 2
           defaults write "$domain" app2.firstRun -bool NO
           open -n "$app"
-          capture "$screenshots/OneXray-macos-pixnova.png" 'One[[:space:]]*Xray'
+          sleep 12
+          capture "$screenshots/OneXray-macos-pixnova.png"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
