@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -48,6 +48,14 @@ func main() {
 }
 
 func serve(ctx context.Context, opts relayOptions) error {
+	config, err := relayConfig(opts.port, opts.ipv6, nil)
+	if err != nil {
+		return err
+	}
+	return serveConfig(ctx, opts, config)
+}
+
+func serveConfig(ctx context.Context, opts relayOptions, config []byte) error {
 	if os.Geteuid() != 0 {
 		return errors.New("standalone TUN requires administrator privileges")
 	}
@@ -71,13 +79,17 @@ func serve(ctx context.Context, opts relayOptions) error {
 		close(appExited)
 	}()
 
-	config, err := relayConfig(opts.port, opts.ipv6)
+	parsed, err := core.LoadConfig("json", bytes.NewReader(config))
 	if err != nil {
 		return err
 	}
-	instance, err := core.StartInstance("json", config)
+	instance, err := core.New(parsed)
 	if err != nil {
 		return fmt.Errorf("start standalone TUN: %w", err)
+	}
+
+	if err := instance.Start(); err != nil {
+		return errors.Join(err, instance.Close())
 	}
 
 	if err := sendStatus(control, "running"); err != nil {
@@ -133,12 +145,16 @@ func sendStatus(connection *net.UnixConn, status string) error {
 	return err
 }
 
-func relayConfig(port uint, ipv6 bool) ([]byte, error) {
-	gateways := []string{netip.MustParsePrefix("198.18.0.1/15").String()}
-	routes := []string{"0.0.0.0/0"}
+func relayConfig(port uint, ipv6 bool, routes []string) ([]byte, error) {
+	gateways := []string{"198.18.0.1/15"}
+	if routes == nil {
+		routes = []string{"0.0.0.0/0"}
+		if ipv6 {
+			routes = append(routes, "::/0")
+		}
+	}
 	if ipv6 {
 		gateways = append(gateways, "fc00::1/64")
-		routes = append(routes, "::/0")
 	}
 
 	return json.Marshal(map[string]any{

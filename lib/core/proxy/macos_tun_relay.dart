@@ -21,7 +21,7 @@ final class MacTunRelay {
 
   static const _authorize = r'''
 on run argv
-  set command to "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/sh -c " & quoted form of relayLauncher()
+  set command to "/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/sh -c " & quoted form of relayLauncher() & " onexray-tun-relay"
   repeat with arg in argv
     set command to command & " " & quoted form of (contents of arg)
   end repeat

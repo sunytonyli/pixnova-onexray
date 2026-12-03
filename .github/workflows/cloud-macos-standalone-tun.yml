@@ -2,6 +2,9 @@ name: Build OneXray standalone macOS TUN
 on:
   push:
     branches: [cloud-macos-standalone-tun]
+concurrency:
+  group: standalone-tun-macos
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -42,6 +45,11 @@ jobs:
             GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go
           done
           xcrun lipo -create "$RUNNER_TEMP/relay-arm64" "$RUNNER_TEMP/relay-amd64" -output "$RUNNER_TEMP/OneXrayTunRelay"
+      - name: Verify TUN to SOCKS and route restoration
+        working-directory: libXray
+        run: |
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/relay-lifecycle" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/main_test.go
+          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay-lifecycle"
       - name: Check the authorization script and compile OneXray
         working-directory: OneXray
         run: |
