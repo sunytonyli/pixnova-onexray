@@ -77,8 +77,8 @@
 /* Class = "NSMenuItem"; title = "Services"; ObjectID = "NMo-om-nkz"; */
 "NMo-om-nkz.title" = "خدمات";
 
-/* Class = "NSMenuItem"; title = "Show OneXray"; ObjectID = "OXr-Sw-Mnu"; */
-"OXr-Sw-Mnu.title" = "نمایش OneXray";
+/* Class = "NSMenuItem"; title = "Show Pixnova Link"; ObjectID = "OXr-Sw-Mnu"; */
+"OXr-Sw-Mnu.title" = "نمایش Pixnova Link";
 
 /* Class = "NSMenuItem"; title = "Minimize"; ObjectID = "OY7-WF-poV"; */
 "OY7-WF-poV.title" = "کوچک‌سازی";

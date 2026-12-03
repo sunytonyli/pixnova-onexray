@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:onexray/core/tools/platform.dart';
@@ -23,7 +24,9 @@ class AboutOneXrayPage extends StatelessWidget {
         final l10n = AppLocalizations.of(context)!;
         final controller = context.read<SettingsController>();
         return Scaffold(
-          appBar: PageAppBar(title: Text(l10n.prototypeAboutOneXray)),
+          appBar: PageAppBar(
+            title: Text(l10n.prototypeAboutOneXray(appDisplayName)),
+          ),
           body: SafeArea(
             child: SettingsPageScroll(
               desktopMaxWidth: AppLayout.routingMaxWidth,
@@ -34,7 +37,7 @@ class AboutOneXrayPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SettingSection(
-                      title: 'OneXray',
+                      title: appDisplayName,
                       padding: EdgeInsets.zero,
                       dividerIndent: 0,
                       children: [
@@ -90,7 +93,7 @@ class AboutOneXrayPage extends StatelessWidget {
                         ),
                         if (AppPlatform.isMobile || AppPlatform.isMacOS)
                           _LinkRow(
-                            label: l10n.prototypeRateOneXray,
+                            label: l10n.prototypeRateOneXray(appDisplayName),
 
                             link: SettingsLink.review,
                           ),

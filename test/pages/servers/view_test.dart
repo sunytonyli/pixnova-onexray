@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1411,7 +1412,10 @@ void main() {
       card.height,
       greaterThanOrEqualTo(AppLayout.emptyStateDesktopMinHeight),
     );
-    expect(find.text(l.prototypeStartUsingOneXray), findsOneWidget);
+    expect(
+      find.text(l.prototypeStartUsingOneXray(appDisplayName)),
+      findsOneWidget,
+    );
     expect(find.byType(TextField), findsNothing);
     expect(find.byType(ServerGroupView), findsNothing);
     expect(find.text(l.prototypeAutomaticRecommended), findsNothing);

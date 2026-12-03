@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:onexray/core/db/database/database.dart';
@@ -246,7 +247,7 @@ final class TrayService {
     items.add(
       TrayMenuEntry(
         key: _TrayMenuKey.showApp.name,
-        label: appLocalizationsNoContext().menuBarShowApp,
+        label: appLocalizationsNoContext().menuBarShowApp(appDisplayName),
       ),
     );
     items.add(

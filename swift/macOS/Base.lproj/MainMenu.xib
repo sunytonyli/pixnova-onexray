@@ -306,7 +306,7 @@
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <menu key="submenu" title="Window" systemMenu="window" id="Td7-aD-5lo">
                         <items>
-                            <menuItem title="Show OneXray" id="OXr-Sw-Mnu">
+                            <menuItem title="Show Pixnova Link" id="OXr-Sw-Mnu">
                                 <modifierMask key="keyEquivalentModifierMask"/>
                                 <connections>
                                     <action selector="showMainWindow:" target="Voe-Tx-rLC" id="OXr-Sw-Act"/>

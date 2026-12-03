@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -98,13 +99,13 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(PageAppBar),
-          matching: find.text(l.prototypeWelcome),
+          matching: find.text(l.prototypeWelcome(appDisplayName)),
         ),
         findsOneWidget,
       );
       for (final text in [
         l.prototypeWelcomeSubtitle,
-        l.prototypeNoDataCollection,
+        l.prototypeNoDataCollection(appDisplayName),
         l.prototypeBringOwnServers,
       ]) {
         expect(
@@ -123,7 +124,13 @@ void main() {
       );
       expect(
         tester.getBottomLeft(find.text(l.prototypeWelcomeSubtitle)).dy,
-        lessThan(tester.getTopLeft(find.text(l.prototypeNoDataCollection)).dy),
+        lessThan(
+          tester
+              .getTopLeft(
+                find.text(l.prototypeNoDataCollection(appDisplayName)),
+              )
+              .dy,
+        ),
       );
       final continueButton = find.descendant(
         of: find.byType(PageActionBar),

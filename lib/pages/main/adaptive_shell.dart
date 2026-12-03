@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -477,9 +478,8 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                'OneXray',
-                                maxLines: 1,
-                                softWrap: false,
+                                appDisplayName,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.desktopBrand.copyWith(
                                   color: palette.foreground,

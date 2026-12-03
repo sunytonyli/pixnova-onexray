@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:onexray/core/desktop_startup/model.dart';
@@ -124,7 +125,9 @@ class DesktopSettingsView extends StatelessWidget {
             if (state.requiresApproval) ...[
               SettingRow(
                 title: l.settingsPageLaunchAtLoginRequiresApproval,
-                subtitle: l.settingsPageLaunchAtLoginApprovalDescription,
+                subtitle: l.settingsPageLaunchAtLoginApprovalDescription(
+                  appDisplayName,
+                ),
               ),
               Wrap(
                 spacing: 8,

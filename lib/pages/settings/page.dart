@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -179,11 +180,11 @@ class SettingsPage extends StatelessWidget {
                     Semantics(
                       label: preferences.appUpdateInfo == null
                           ? null
-                          : l10n.prototypeAboutUpdateAvailable,
+                          : l10n.prototypeAboutUpdateAvailable(appDisplayName),
                       child: SettingRow(
                         minHeight: rowHeight,
                         contentPadding: rowPadding,
-                        title: l10n.prototypeAboutOneXray,
+                        title: l10n.prototypeAboutOneXray(appDisplayName),
                         leading: const Icon(LucideIcons.info),
                         titleStyle: AppTypography.rowTitle,
                         titleTrailing: preferences.appUpdateInfo == null

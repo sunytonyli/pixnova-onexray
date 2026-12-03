@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/proxy/macos_tun_relay.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -48,7 +49,9 @@ class SetupView extends StatelessWidget {
       child: Scaffold(
         appBar: PageAppBar(
           title: Text(
-            welcome ? l.prototypeWelcome : l.prototypeGetReadyToConnect,
+            welcome
+                ? l.prototypeWelcome(appDisplayName)
+                : l.prototypeGetReadyToConnect,
           ),
           leading: welcome
               ? null
@@ -105,7 +108,7 @@ class SetupView extends StatelessWidget {
                       children: [
                         SetupPoint(
                           icon: LucideIcons.lockKeyhole,
-                          text: l.prototypeNoDataCollection,
+                          text: l.prototypeNoDataCollection(appDisplayName),
                         ),
                         const SizedBox(height: 24),
                         SetupPoint(

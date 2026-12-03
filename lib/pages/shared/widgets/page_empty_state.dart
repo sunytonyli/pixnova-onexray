@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -64,7 +65,7 @@ class PageEmptyState extends StatelessWidget {
                   ),
                   const SizedBox(height: 13),
                   Text(
-                    l.prototypeStartUsingOneXray,
+                    l.prototypeStartUsingOneXray(appDisplayName),
                     textAlign: TextAlign.center,
                     style: AppTypography.panelTitle.copyWith(
                       color: palette.foreground,

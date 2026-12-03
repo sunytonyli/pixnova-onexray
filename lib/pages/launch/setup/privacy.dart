@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -87,7 +88,10 @@ class SetupPrivacyView extends StatelessWidget {
         bottom: false,
         child: SetupBody(
           children: [
-            Text(l.prototypeNoDataUpload, style: AppTypography.rowValue),
+            Text(
+              l.prototypeNoDataUpload(appDisplayName),
+              style: AppTypography.rowValue,
+            ),
             const SizedBox(height: 24),
             Text(l.prototypeConfiguredSourcesNotice, style: detailStyle),
             const SizedBox(height: 24),

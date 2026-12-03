@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:onexray/core/tools/platform.dart';
 import 'package:onexray/service/shared/menu/tray/entry.dart';
 import 'package:tray_manager/tray_manager.dart' as native;
@@ -45,7 +46,7 @@ final class NativeTrayPlatform implements TrayPlatform {
           : native.ContextMenuTrigger.none,
     );
     tray.iconSize = nativeapi.Size(width: 18, height: 18);
-    tray.setTooltip('OneXray');
+    tray.setTooltip(appDisplayName);
     if (AppPlatform.isMacOS) tray.setTitle('');
     if (!hostShowsMenu) {
       _listener = tray.addListener((event) {

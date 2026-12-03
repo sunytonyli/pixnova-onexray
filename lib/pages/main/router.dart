@@ -1,3 +1,4 @@
+import 'package:onexray/core/constants/app_name.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -34,7 +35,7 @@ class GoRouteApp extends StatelessWidget {
         final mobile = constraints.maxWidth <= AppLayout.mobileBreakpoint;
         return MaterialApp.router(
           debugShowCheckedModeBanner: false,
-          title: "OneXray",
+          title: appDisplayName,
           themeMode: state.themeCode.themeMode,
           theme: AppTheme.material(Brightness.light, mobile: mobile),
           darkTheme: AppTheme.material(Brightness.dark, mobile: mobile),

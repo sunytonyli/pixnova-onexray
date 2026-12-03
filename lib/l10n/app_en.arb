@@ -291,7 +291,10 @@
   "resultFailed": "failed",
   "menuBarStartVpn": "Start VPN",
   "menuBarStopVpn": "Stop VPN",
-  "menuBarShowApp": "Show OneXray",
+  "menuBarShowApp": "Show {appName}",
+  "@menuBarShowApp": {
+    "placeholders": {"appName": {"type": "String"}}
+  },
   "menuBarQuitApp": "Quit",
   "menuBarQuitAndStopVpn": "Quit and Stop VPN",
   "actionResult": "{action} {result}",
@@ -335,11 +338,14 @@
   "settingsPageDesktop": "Desktop",
   "desktopSettingsPageSectionStartup": "Startup",
   "settingsPageLaunchAtLogin": "Launch at login",
-  "settingsPageLaunchAtLoginDescription": "Start OneXray when you sign in",
+  "settingsPageLaunchAtLoginDescription": "Start {appName} when you sign in",
   "settingsPageStartHidden": "Start hidden",
   "settingsPageStartHiddenDescription": "Open without showing the main window",
   "settingsPageLaunchAtLoginRequiresApproval": "System approval required",
-  "settingsPageLaunchAtLoginApprovalDescription": "Allow OneXray in your system's login or startup app settings",
+  "settingsPageLaunchAtLoginApprovalDescription": "Allow {appName} in your system's login or startup app settings",
+  "@settingsPageLaunchAtLoginApprovalDescription": {
+    "placeholders": {"appName": {"type": "String"}}
+  },
   "settingsPageLaunchAtLoginUnavailable": "Launch at login is unavailable",
   "settingsPageLaunchAtLoginUpdateFailed": "Unable to update launch at login",
   "appUpdateAlreadyLatest": "You are using the latest version",
@@ -489,17 +495,19 @@
   "@prototypeSystemSetup": {
     "description": "Approved prototype copy: System setup"
   },
-  "prototypeWelcome": "Welcome to OneXray",
+  "prototypeWelcome": "Welcome to {appName}",
   "@prototypeWelcome": {
-    "description": "Approved prototype copy: Welcome to OneXray"
+    "description": "Approved prototype copy: Welcome to OneXray",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "prototypeWelcomeSubtitle": "Your servers. A simpler connection.",
   "@prototypeWelcomeSubtitle": {
     "description": "Approved prototype copy: Your servers. A simpler connection."
   },
-  "prototypeNoDataCollection": "OneXray does not collect usage or browsing data.",
+  "prototypeNoDataCollection": "{appName} does not collect usage or browsing data.",
   "@prototypeNoDataCollection": {
-    "description": "Approved prototype copy: OneXray does not collect usage or browsing data."
+    "description": "Approved prototype copy: OneXray does not collect usage or browsing data.",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "prototypeBringOwnServers": "You need to provide your own servers or subscriptions.",
   "@prototypeBringOwnServers": {
@@ -509,9 +517,10 @@
   "@prototypePrivacyPolicy": {
     "description": "Approved prototype copy: Privacy policy"
   },
-  "prototypeNoDataUpload": "OneXray does not collect or upload usage, browsing, or analytics data.",
+  "prototypeNoDataUpload": "{appName} does not collect or upload usage, browsing, or analytics data.",
   "@prototypeNoDataUpload": {
-    "description": "Approved prototype copy: OneXray does not collect or upload usage, browsing, or analytics data."
+    "description": "Approved prototype copy: OneXray does not collect or upload usage, browsing, or analytics data.",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "prototypeConfiguredSourcesNotice": "You provide your own servers and subscriptions. Connections and data updates contact the sources you configure.",
   "@prototypeConfiguredSourcesNotice": {
@@ -647,9 +656,10 @@
   "@prototypeGoToHome": {
     "description": "Approved prototype copy: Go to Home"
   },
-  "prototypeStartUsingOneXray": "Start using OneXray",
+  "prototypeStartUsingOneXray": "Start using {appName}",
   "@prototypeStartUsingOneXray": {
-    "description": "Approved prototype copy: Start using OneXray"
+    "description": "Approved prototype copy: Start using OneXray",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "prototypeUseCompleteRawJson": "Use a complete Raw JSON configuration",
   "@prototypeUseCompleteRawJson": {
@@ -1672,9 +1682,10 @@
   "@prototypeAbout": {
     "description": "Approved prototype copy: About"
   },
-  "prototypeAboutOneXray": "About OneXray",
+  "prototypeAboutOneXray": "About {appName}",
   "@prototypeAboutOneXray": {
-    "description": "Approved prototype copy: About OneXray"
+    "description": "Approved prototype copy: About OneXray",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "prototypeAppInformation": "App information, documentation, and support.",
   "@prototypeAppInformation": {
@@ -1688,9 +1699,10 @@
   "@prototypeCheckAppUpdates": {
     "description": "Approved prototype copy: Check for app updates"
   },
-  "prototypeAboutUpdateAvailable": "About OneXray — update available",
+  "prototypeAboutUpdateAvailable": "About {appName} — update available",
   "@prototypeAboutUpdateAvailable": {
-    "description": "Approved prototype copy: About OneXray — update available"
+    "description": "Approved prototype copy: About OneXray — update available",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "prototypeVersionAvailable": "Version {version} is available",
   "@prototypeVersionAvailable": {
@@ -1713,9 +1725,10 @@
   "@prototypeDocumentation": {
     "description": "Approved prototype copy: Documentation"
   },
-  "prototypeRateOneXray": "Rate OneXray",
+  "prototypeRateOneXray": "Rate {appName}",
   "@prototypeRateOneXray": {
-    "description": "Rate OneXray in the platform app store"
+    "description": "Rate OneXray in the platform app store",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "prototypeCommunity": "Community",
   "@prototypeCommunity": {
@@ -2665,7 +2678,8 @@
     "description": "Approved prototype copy: Launch at login"
   },
   "@settingsPageLaunchAtLoginDescription": {
-    "description": "Approved prototype copy: Start OneXray when you sign in"
+    "description": "Approved prototype copy: Start OneXray when you sign in",
+    "placeholders": {"appName": {"type": "String"}}
   },
   "@settingsPageStartHidden": {
     "description": "Approved prototype copy: Start hidden"
