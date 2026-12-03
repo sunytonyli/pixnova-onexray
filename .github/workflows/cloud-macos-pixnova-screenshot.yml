@@ -1,83 +1,25 @@
-name: Capture the released Pixnova macOS app
+name: Retrieve Pixnova screenshot evidence
 on:
   push:
     branches: [cloud-macos-pixnova-screenshot]
 permissions:
-  contents: read
+  actions: read
 jobs:
-  screenshot:
-    runs-on: xcode-27
-    timeout-minutes: 15
+  evidence:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
     steps:
-      - name: Download and verify the released universal app
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd "$RUNNER_TEMP"
-          zip=OneXray-26.11.7-macos-standalone-tun-pixnova-test.zip
-          gh release download android-26.11.7 --repo "$GITHUB_REPOSITORY" --pattern "$zip"
-          printf '%s  %s\n' 9ccca254291338fc00e83bb688bd67297eb874dc9a0ff60197859861ad2ed01a "$zip" | shasum -a 256 -c
-          ditto -x -k "$zip" release
-          codesign --verify --deep --strict release/OneXray.app
-      - name: Capture the actual OneXray window
-        run: |
-          set -euo pipefail
-          app="$RUNNER_TEMP/release/OneXray.app"
-          screenshots="$RUNNER_TEMP/screenshots"
-          mkdir -p "$screenshots"
-          cat > "$RUNNER_TEMP/window.swift" <<'SWIFT'
-          import AppKit
-          import CoreGraphics
-
-          let app = NSRunningApplication.runningApplications(withBundleIdentifier: "net.yuandev.onexray").last
-          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-          guard let app, let window = windows?.first(where: { row in
-              guard row[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier,
-                    row[kCGWindowLayer as String] as? Int == 0,
-                    let bounds = row[kCGWindowBounds as String] as? [String: Double]
-              else { return false }
-              return (bounds["Width"] ?? 0) > 500 && (bounds["Height"] ?? 0) > 400
-          }), let id = window[kCGWindowNumber as String] as? Int,
-             let bounds = window[kCGWindowBounds as String] as? [String: Double],
-             let x = bounds["X"], let y = bounds["Y"], let width = bounds["Width"], let height = bounds["Height"] else { exit(1) }
-          print("\(id) \(Int(x)) \(Int(y)) \(Int(width)) \(Int(height))")
-          SWIFT
-          swiftc "$RUNNER_TEMP/window.swift" -o "$RUNNER_TEMP/window"
-          domain=net.yuandev.onexray
-          defaults write "$domain" app2.languageCode -string zh
-          defaults write "$domain" app2.privacyAccepted -bool YES
-          defaults write "$domain" app2.firstRun -bool YES
-          defaults write "$domain" app2.connectOnAppLaunch -bool NO
-
-          capture() {
-            local target="$1" window_id x y width height i
-            for i in {1..10}; do
-              if read -r window_id x y width height < <("$RUNNER_TEMP/window"); then
-                echo "Captured window geometry: $window_id $x $y $width $height"
-                if /usr/sbin/screencapture -x -o -l"$window_id" "$target" ||
-                   /usr/sbin/screencapture -x -R"$x,$y,$width,$height" "$target"; then
-                  sips -g pixelWidth -g pixelHeight "$target"
-                  return 0
-                fi
-              fi
-              sleep 2
-            done
-            return 1
-          }
-
-          open -n "$app"
-          sleep 12
-          capture "$screenshots/OneXray-macos-standalone-tun.png" || true
-          pkill -TERM -x OneXray || true
-          sleep 2
-          defaults write "$domain" app2.firstRun -bool NO
-          open -n "$app"
-          sleep 12
-          capture "$screenshots/OneXray-macos-pixnova.png"
-      - uses: actions/upload-artifact@v7
-        if: always()
+      - uses: actions/download-artifact@v8
         with:
+          github-token: ${{ github.token }}
+          run-id: 47192408376
           name: OneXray-Pixnova-actual-macOS-screenshots
-          path: ${{ runner.temp }}/screenshots/*.png
-          if-no-files-found: warn
-          retention-days: 14
+          path: screenshots
+      - name: Record the window images in the evidence log
+        working-directory: screenshots
+        run: |
+          for screenshot in OneXray-macos-pixnova.png OneXray-macos-standalone-tun.png; do
+            printf 'BEGIN_WINDOW_IMAGE %s %s\n' "$screenshot" "$(sha256sum "$screenshot" | cut -d ' ' -f 1)"
+            base64 --wrap=76 "$screenshot" | sed 's/^/WINDOW_IMAGE /'
+            printf 'END_WINDOW_IMAGE\n'
+          done
