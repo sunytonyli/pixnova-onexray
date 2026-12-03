@@ -1,0 +1,96 @@
+name: Sign and verify the macOS test package
+on:
+  push:
+    branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-macos-test-package.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OneXray-26.11.7-macos-unsigned
+          path: input
+          repository: ${{ github.repository }}
+          run-id: 47048406151
+          github-token: ${{ github.token }}
+      - name: Sign embedded Mach-O code and the app
+        run: |
+          test "$(uname -m)" = arm64
+          mkdir -p "$RUNNER_TEMP/test-package"
+          ditto -x -k input/OneXray-26.11.7-macos-unsigned.zip "$RUNNER_TEMP/original"
+          export APP_PATH="$RUNNER_TEMP/original/OneXray.app"
+          test -d "$APP_PATH"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+
+          app = Path(os.environ["APP_PATH"])
+          bundle_extensions = {".app", ".appex", ".framework", ".xpc", ".systemextension", ".plugin"}
+          bundles = []
+          for path in app.rglob("*"):
+              if path.is_symlink():
+                  continue
+              if path.is_dir() and path.suffix in bundle_extensions:
+                  bundles.append(path)
+              if path.is_file():
+                  description = subprocess.check_output(["file", "-b", str(path)], text=True)
+                  if "Mach-O" in description:
+                      subprocess.run(["codesign", "--force", "--sign", "-", str(path)], check=True)
+          for bundle in sorted(bundles, key=lambda path: -len(path.parts)):
+              subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
+          subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
+          PY
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/test-package/OneXray-26.11.7-macos-adhoc-test.zip"
+      - name: Verify the extracted package and launch on Apple Silicon
+        run: |
+          cd "$RUNNER_TEMP/test-package"
+          zip=OneXray-26.11.7-macos-adhoc-test.zip
+          unzip -tq "$zip"
+          ditto -x -k "$zip" "$RUNNER_TEMP/extracted"
+          app="$RUNNER_TEMP/extracted/OneXray.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          executable="$app/Contents/MacOS/$binary"
+          archs=$(xcrun lipo -archs "$executable")
+          grep -qw arm64 <<< "$archs"
+          grep -qw x86_64 <<< "$archs"
+          "$executable" >"$RUNNER_TEMP/launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          sleep 8
+          if ! kill -0 "$pid" 2>/dev/null; then
+            tail -60 "$RUNNER_TEMP/launch.log"
+            exit 1
+          fi
+          echo 'Arm64 executable survived startup'
+          shasum -a 256 "$zip" > SHA256SUMS-macos-test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OneXray-macOS-adhoc-test
+          path: ${{ runner.temp }}/test-package/
+          if-no-files-found: error
+  attach:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OneXray-macOS-adhoc-test
+          path: output
+      - name: Attach the validated test package
+        working-directory: output
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SHA256SUMS-macos-test
+          gh release upload android-26.11.7 OneXray-26.11.7-macos-adhoc-test.zip SHA256SUMS-macos-test
