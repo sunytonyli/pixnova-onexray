@@ -1,0 +1,95 @@
+name: Publish validated standalone TUN test build
+on:
+  push:
+    branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-macos-standalone-publish.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: c34c6822d9910de7b9f0f14f8d7bb4014d753d5a
+          path: OneXray
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          path: libXray
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: libXray/go.mod
+          cache-dependency-path: libXray/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: OneXray-macOS-standalone-tun-test
+          path: input
+          repository: ${{ github.repository }}
+          run-id: 47074972022
+          github-token: ${{ github.token }}
+      - name: Build the verified relay, assemble and validate the app
+        working-directory: libXray
+        run: |
+          test "$(uname -m)" = arm64
+          input="$GITHUB_WORKSPACE/input"
+          (cd "$input" && shasum -a 256 -c SHA256SUMS-macos-standalone-tun)
+          zip=OneXray-26.11.7-macos-standalone-tun-test.zip
+          ditto -x -k "$input/$zip" "$RUNNER_TEMP/app"
+          app="$RUNNER_TEMP/app/OneXray.app"
+          for arch in arm64 amd64; do
+            GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go
+          done
+          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay-arm64" --full
+          relay="$app/Contents/Helpers/OneXrayTunRelay"
+          xcrun lipo -create "$RUNNER_TEMP/relay-arm64" "$RUNNER_TEMP/relay-amd64" -output "$RUNNER_TEMP/OneXrayTunRelay"
+          install -m 0755 "$RUNNER_TEMP/OneXrayTunRelay" "$relay"
+          codesign --force --sign - "$relay"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          binary=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          for file in "$relay" "$app/Contents/MacOS/$binary"; do
+            archs=$(xcrun lipo -archs "$file")
+            grep -qw arm64 <<< "$archs"
+            grep -qw x86_64 <<< "$archs"
+          done
+          mkdir -p "$RUNNER_TEMP/output"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/output/$zip"
+          unzip -tq "$RUNNER_TEMP/output/$zip"
+          ditto -x -k "$RUNNER_TEMP/output/$zip" "$RUNNER_TEMP/reopened"
+          final_app="$RUNNER_TEMP/reopened/OneXray.app"
+          codesign --verify --deep --strict --verbose=2 "$final_app"
+          "$final_app/Contents/MacOS/$binary" > "$RUNNER_TEMP/app-launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          sleep 8
+          kill -0 "$pid" 2>/dev/null || { tail -60 "$RUNNER_TEMP/app-launch.log"; exit 1; }
+          echo 'Repackaged arm64 executable survived startup'
+          cd "$RUNNER_TEMP/output"
+          shasum -a 256 "$zip" > SHA256SUMS-macos-standalone-tun
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OneXray-macOS-standalone-tun-verified
+          path: ${{ runner.temp }}/output/
+          if-no-files-found: error
+  release:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OneXray-macOS-standalone-tun-verified
+          path: output
+      - name: Add the verified test package to the existing release
+        working-directory: output
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SHA256SUMS-macos-standalone-tun
+          gh release upload android-26.11.7 OneXray-26.11.7-macos-standalone-tun-test.zip SHA256SUMS-macos-standalone-tun
