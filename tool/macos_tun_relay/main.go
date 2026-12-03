@@ -174,7 +174,7 @@ func relayConfig(port uint, ipv6 bool, routes []string) ([]byte, error) {
 			map[string]any{
 				"protocol": "socks",
 				"settings": map[string]any{
-					"vnext": []any{map[string]any{"address": "127.0.0.1", "port": port}},
+					"servers": []any{map[string]any{"address": "127.0.0.1", "port": port}},
 				},
 			},
 		},
