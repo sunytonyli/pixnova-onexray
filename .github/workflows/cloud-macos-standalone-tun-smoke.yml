@@ -1,0 +1,36 @@
+name: Diagnose OneXray standalone macOS TUN
+on:
+  push:
+    branches: [cloud-macos-standalone-tun-smoke]
+concurrency:
+  group: standalone-tun-macos-smoke
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  routes:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: OneXray
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          path: libXray
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: libXray/go.mod
+          cache-dependency-path: libXray/go.sum
+      - name: Verify one isolated route
+        working-directory: libXray
+        run: |
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/relay-lifecycle" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/main_test.go
+          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay-lifecycle"
+      - name: Verify IPv4, IPv6 and DNS
+        working-directory: libXray
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay" ../OneXray/tool/macos_tun_relay/main.go
+          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay" --full
