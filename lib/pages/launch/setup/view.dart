@@ -136,6 +136,10 @@ class SetupView extends StatelessWidget {
     return [
       SetupIntro(icon: LucideIcons.route, title: l.prototypeSmartRouting),
       const SizedBox(height: 24),
+      if (state.captureMode == CaptureMode.standaloneTun) ...[
+        Text(l.desktopStandaloneTunHint),
+        const SizedBox(height: 8),
+      ],
       if (supportsProxy) ...[
         Card(
           margin: EdgeInsets.zero,

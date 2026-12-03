@@ -25,7 +25,9 @@ on run argv
   repeat with arg in argv
     set command to command & " " & quoted form of (contents of arg)
   end repeat
-  do shell script command with administrator privileges
+  with timeout of 86400 seconds
+    do shell script command with administrator privileges
+  end timeout
 end run
 
 on relayLauncher()
@@ -47,7 +49,7 @@ end relayLauncher
   Process? _authorization;
   Future<int>? _exit;
   Future<String>? _stderr;
-  StreamIterator<String>? _status;
+  StreamSubscription<String>? _status;
   bool _running = false;
 
   final _exits = StreamController<void>.broadcast();
@@ -124,15 +126,23 @@ end relayLauncher
       }
       final control = _control;
       if (control == null) throw StateError('The relay did not connect.');
-      final status = StreamIterator(
-        control
-            .cast<List<int>>()
-            .transform(utf8.decoder)
-            .transform(const LineSplitter()),
-      );
-      _status = status;
-      if (!await status.moveNext().timeout(const Duration(seconds: 15)) ||
-          status.current != 'running') {
+      final ready = Completer<bool>();
+      _status = control
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(
+            (line) {
+              if (!ready.isCompleted) ready.complete(line == 'running');
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              if (!ready.isCompleted) ready.completeError(error, stackTrace);
+            },
+            onDone: () {
+              if (!ready.isCompleted) ready.complete(false);
+            },
+          );
+      if (!await ready.future.timeout(const Duration(seconds: 15))) {
         throw StateError('The standalone TUN relay did not start.');
       }
       _running = true;
@@ -154,39 +164,33 @@ end relayLauncher
     if (directory == null) return;
     final control = _control;
     _running = false;
-    await _listener?.close();
-    if (control == null) {
-      _authorization?.kill();
-    } else {
-      // Half-close the app's write side. The relay treats EOF as Stop
-      // and reports whether it could restore its routes.
-      await control.close();
-      final status = _status;
-      try {
-        if (status != null &&
-            await status.moveNext().timeout(const Duration(seconds: 8)) &&
-            status.current != 'stopped') {
-          throw StateError('Unexpected standalone TUN shutdown response.');
-        }
-      } finally {
-        await status?.cancel();
-        control.destroy();
+    try {
+      await _listener?.close();
+      if (control == null) {
+        _authorization?.kill();
+      } else {
+        // Socket.close half-closes the write side. EOF tells the relay
+        // to close the Xray instance and restore its owned routes.
+        await control.close();
       }
-    }
-    final exit = await _exit?.timeout(const Duration(seconds: 8));
-    final error = await _stderr;
-    _control = null;
-    _status = null;
-    _listener = null;
-    _authorization = null;
-    _exit = null;
-    _stderr = null;
-    _directory = null;
-    await directory.delete(recursive: true);
-    if (control != null && exit != 0) {
-      throw StateError(
-        'Standalone TUN did not shut down cleanly ($exit): $error',
-      );
+      final exit = await _exit?.timeout(const Duration(seconds: 8));
+      final error = await _stderr;
+      if (control != null && exit != 0) {
+        throw StateError(
+          'Standalone TUN did not shut down cleanly ($exit): $error',
+        );
+      }
+    } finally {
+      await _status?.cancel();
+      control?.destroy();
+      _control = null;
+      _status = null;
+      _listener = null;
+      _authorization = null;
+      _exit = null;
+      _stderr = null;
+      _directory = null;
+      await directory.delete(recursive: true);
     }
   }
 }

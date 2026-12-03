@@ -71,7 +71,9 @@ class ConnectView extends StatelessWidget {
 
   bool get _connectionPending => pendingChange == 'connection';
   bool get _busy => view.busy || _connectionPending;
-  bool get _proxy => view.runtime?.isProxy ?? proxyMode;
+  bool get _standaloneTun =>
+      view.runtime?.request.isStandaloneTun ?? standaloneTun;
+  bool get _proxy => (view.runtime?.isProxy ?? proxyMode) && !_standaloneTun;
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +196,7 @@ class ConnectView extends StatelessWidget {
                       choice(
                         _proxy ? LucideIcons.network : LucideIcons.shield,
                         l.desktopCaptureMode,
-                        (view.runtime?.request.isStandaloneTun ?? standaloneTun)
+                        _standaloneTun
                             ? l.desktopStandaloneTun
                             : (_proxy
                                   ? l.desktopLocalProxy
@@ -246,7 +248,9 @@ class ConnectView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            if (view.runtime?.isProxy == true && view.canDisconnect) ...[
+            if (!_standaloneTun &&
+                view.runtime?.isProxy == true &&
+                view.canDisconnect) ...[
               _proxyEndpoints(context),
               const SizedBox(height: 16),
             ],
@@ -461,7 +465,9 @@ class ConnectView extends StatelessWidget {
             else
               Icon(LucideIcons.shield, size: 17, color: palette.primary),
             Text(
-              _proxy ? l.desktopLocalProxy : l.prototypeSystemVpn,
+              _standaloneTun
+                  ? l.desktopStandaloneTun
+                  : (_proxy ? l.desktopLocalProxy : l.prototypeSystemVpn),
               style: AppTypography.badge,
             ),
             Container(

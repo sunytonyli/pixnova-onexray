@@ -343,6 +343,7 @@ class VpnTunnelPane extends StatelessWidget {
     AppLocalizations l,
   ) {
     final proxy = controller.proxyMode;
+    final standalone = controller.value['captureMode'] == 'standaloneTun';
     final supported = controller.state.systemProxySupported;
     return Column(
       key: const ValueKey('desktop-proxy-settings'),
@@ -370,7 +371,12 @@ class VpnTunnelPane extends StatelessWidget {
                   },
           ),
         ),
-        if (proxy) ...[
+        if (standalone)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(l.desktopStandaloneTunHint),
+          ),
+        if (proxy && !standalone) ...[
           SettingRow(
             title: l.desktopProxyPort,
             trailing: SizedBox(

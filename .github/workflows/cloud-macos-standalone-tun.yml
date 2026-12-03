@@ -45,11 +45,6 @@ jobs:
             GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go
           done
           xcrun lipo -create "$RUNNER_TEMP/relay-arm64" "$RUNNER_TEMP/relay-amd64" -output "$RUNNER_TEMP/OneXrayTunRelay"
-      - name: Verify TUN to SOCKS and route restoration
-        working-directory: libXray
-        run: |
-          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/relay-lifecycle" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/main_test.go
-          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay-lifecycle"
       - name: Check the authorization script and compile OneXray
         working-directory: OneXray
         run: |
@@ -64,6 +59,7 @@ jobs:
           dart --packages=.dart_tool/package_config.json tool/ffigen.dart
           flutter gen-l10n
           flutter analyze --no-pub
+          flutter test --no-pub test/service/connect/desktop_proxy_test.dart
           signing_config="$RUNNER_TEMP/compile-only.xcconfig"
           cat > "$signing_config" <<'XCCONFIG'
           CODE_SIGNING_ALLOWED = NO
@@ -143,3 +139,27 @@ jobs:
           name: OneXray-macOS-standalone-tun-test
           path: ${{ runner.temp }}/test-package/
           if-no-files-found: error
+
+  routes:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: OneXray
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          path: libXray
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: libXray/go.mod
+          cache-dependency-path: libXray/go.sum
+      - name: Verify the TUN relay with local TCP and DNS fixtures
+        working-directory: libXray
+        run: |
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/relay-lifecycle" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/main_test.go
+          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay-lifecycle"
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay" ../OneXray/tool/macos_tun_relay/main.go
+          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay" --full

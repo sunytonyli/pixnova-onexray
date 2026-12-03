@@ -5,6 +5,7 @@ import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/core/tools/platform.dart';
 import 'package:onexray/service/shared/menu/tray/service.dart';
 import 'package:onexray/service/shared/menu/window/service.dart';
+import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 
 final class AppStartupService {
@@ -102,6 +103,13 @@ final class AppStartupService {
     }
 
     try {
+      if (AppPlatform.isMacOS &&
+          (await ConnectionCoordinator.instance.configuration).policy
+              .usesStandaloneTun(connectionPlatform)) {
+        // Administrative approval belongs to a user-initiated connection.
+        await showMainWindow();
+        return;
+      }
       await ConnectionCoordinator.instance.connect();
       if (ConnectionCoordinator.instance.state.value.phase !=
           ConnectionPhase.connected) {

@@ -4,6 +4,7 @@
   "desktopAllViaProxyDescription": "Направлять все запросы прокси через выбранные серверы.",
   "desktopCaptureMode": "Режим подключения",
   "desktopStandaloneTun": "Автономный TUN",
+  "desktopStandaloneTunHint": "Для подключения нужны права администратора. Это подключение не отображается в разделе VPN системных настроек macOS.",
   "desktopVpnTunnel": "VPN-туннель",
   "desktopLocalProxy": "Локальный прокси",
   "desktopProxyPort": "Порт прокси",

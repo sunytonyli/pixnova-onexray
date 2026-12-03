@@ -1,32 +1,43 @@
-"""Exercise the privileged relay with exactly one route and a local fixture."""
+"""Exercise the relay and restore routes on an isolated macOS runner."""
 
 import os
 import socket
 import socketserver
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 from pathlib import Path
 
-TARGET = "203.0.113.77"
+IPV4 = "203.0.113.77"
+IPV6 = "2001:db8::77"
 MARKER = b"onexray-standalone-tun-ok"
+DNS_QUESTION = b"\x0bone-xray-ci\x07example\x00\x00\x01\x00\x01"
+DNS_QUERY = b"\x93\x82\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + DNS_QUESTION
+DNS_REPLY = (
+    b"\x93\x82\x81\x80\x00\x01\x00\x01\x00\x00\x00\x00"
+    + DNS_QUESTION
+    + b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x05\x00\x04\xc0\x00\x02\x0a"
+)
 
 
 class SocksFixture(socketserver.StreamRequestHandler):
     def handle(self):
-        if self.rfile.read(3) != b"\x05\x01\x00":
-            raise ValueError("Unexpected SOCKS greeting")
+        self.connection.settimeout(5)
+        assert self.rfile.read(3) == b"\x05\x01\x00"
         self.wfile.write(b"\x05\x00")
-        if self.rfile.read(4) != b"\x05\x01\x00\x01":
-            raise ValueError("Expected a SOCKS5 IPv4 connection")
-        destination = socket.inet_ntoa(self.rfile.read(4))
+        version, command, _, address_type = self.rfile.read(4)
+        assert version == 5
+        family, size = {1: (socket.AF_INET, 4), 4: (socket.AF_INET6, 16)}[address_type]
+        destination = socket.inet_ntop(family, self.rfile.read(size))
         port = int.from_bytes(self.rfile.read(2), "big")
-        if destination != TARGET or port != 18765:
-            raise ValueError(f"Unexpected destination {destination}:{port}")
+        if command == 3:
+            self.dns()
+            return
+        assert command == 1 and destination in (IPV4, IPV6) and port == 18765
         self.wfile.write(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
-        if self.rfile.readline() != b"GET /check HTTP/1.1\r\n":
-            raise ValueError("Unexpected HTTP request")
+        assert self.rfile.readline() == b"GET /check HTTP/1.1\r\n"
         while self.rfile.readline() not in (b"", b"\r\n"):
             pass
         self.wfile.write(
@@ -36,48 +47,105 @@ class SocksFixture(socketserver.StreamRequestHandler):
             + MARKER
         )
 
+    def dns(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay:
+            relay.bind(("127.0.0.1", 0))
+            relay.settimeout(5)
+            port = relay.getsockname()[1]
+            self.wfile.write(b"\x05\x00\x00\x01\x7f\x00\x00\x01" + struct.pack("!H", port))
+            data, address = relay.recvfrom(4096)
+            expected = b"\x00\x00\x00\x01" + socket.inet_aton(IPV4) + b"\x00\x35"
+            assert data == expected + DNS_QUERY
+            relay.sendto(expected + DNS_REPLY, address)
+            self.rfile.read(1)
+
 
 def interface(destination):
-    route = subprocess.check_output(["/sbin/route", "-n", "get", destination], text=True)
-    return next(line.split()[-1] for line in route.splitlines() if "interface:" in line)
+    family = ["-inet6"] if ":" in destination else []
+    route = subprocess.run(
+        ["/sbin/route", "-n", "get", *family, destination],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return next(
+        (line.split()[-1] for line in route.stdout.splitlines() if "interface:" in line),
+        None,
+    )
+
+
+def check_http(destination):
+    host = f"[{destination}]" if ":" in destination else destination
+    assert subprocess.check_output([
+        "/usr/bin/curl", "--noproxy", "*", "-fsS", "--max-time", "3",
+        f"http://{host}:18765/check",
+    ]) == MARKER
+
+
+def check_dns():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as resolver:
+        resolver.settimeout(4)
+        resolver.sendto(DNS_QUERY, (IPV4, 53))
+        reply, addr = resolver.recvfrom(4096)
+        assert addr == (IPV4, 53) and reply == DNS_REPLY
+
+
+def assert_restored(original):
+    for destination, expected in original.items():
+        assert interface(destination) == expected, f"Route not restored: {destination}"
+
+
+def exercise(binary, full, path, port, listener):
+    common = {"control": path, "uid": str(os.geteuid()), "socks_port": str(port)}
+    command = ["sudo", "-n", "/usr/bin/env"]
+    if full:
+        command += [binary, "--ipv6"]
+        for key, value in common.items():
+            flag = "control-socket" if key == "control" else key.replace("_", "-")
+            command += ["--" + flag, value]
+    else:
+        command += [f"ONEXRAY_TEST_{key.upper()}={value}" for key, value in common.items()]
+        command += [binary, "-test.run", "^TestRelayControlFileDescriptor$", "-test.v"]
+    with subprocess.Popen(command) as relay:
+        connection, _ = listener.accept()
+        with connection, connection.makefile("rb") as status:
+            connection.settimeout(10)
+            assert status.readline() == b"running\n"
+            assert (interface(IPV4) or "").startswith("utun")
+            check_http(IPV4)
+            if full:
+                assert (interface(IPV6) or "").startswith("utun")
+                check_http(IPV6)
+                check_dns()
+            # Treat app crash and normal disconnect identically at the relay.
+            connection.shutdown(socket.SHUT_WR)
+            assert status.readline() == b"stopped\n"
+        assert relay.wait(timeout=10) == 0
 
 
 def main():
-    original, default = interface(TARGET), interface("default")
+    binary = sys.argv[1]
+    full = "--full" in sys.argv[2:]
+    original = {destination: interface(destination) for destination in (IPV4, IPV6, "default")}
+    assert original[IPV4] and original["default"]
     with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="oxtun.") as temp:
         path = str(Path(temp) / "control")
-        with socketserver.TCPServer(("127.0.0.1", 0), SocksFixture) as server:
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), SocksFixture) as server:
+            server.daemon_threads = True
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
-                listener.bind(path)
-                listener.listen(1)
-                listener.settimeout(12)
-                command = [
-                    "sudo", "-n", "/usr/bin/env",
-                    f"ONEXRAY_TEST_CONTROL={path}",
-                    f"ONEXRAY_TEST_UID={os.geteuid()}",
-                    f"ONEXRAY_TEST_SOCKS_PORT={server.server_address[1]}",
-                    sys.argv[1], "-test.run", "^TestRelayControlFileDescriptor$", "-test.v",
-                ]
-                with subprocess.Popen(command) as relay:
-                    connection, _ = listener.accept()
-                    with connection, connection.makefile("rb") as status:
-                        connection.settimeout(15)
-                        assert status.readline() == b"running\n"
-                        assert interface(TARGET).startswith("utun")
-                        assert interface("default") == default
-                        result = subprocess.check_output([
-                            "/usr/bin/curl", "--noproxy", "*", "-fsS", "--max-time", "10",
-                            f"http://{TARGET}:18765/check",
-                        ])
-                        assert result == MARKER
-                        connection.shutdown(socket.SHUT_WR)
-                        assert status.readline() == b"stopped\n"
-                    assert relay.wait(timeout=10) == 0
-            server.shutdown()
-    assert interface(TARGET) == original
-    assert interface("default") == default
-    print("TUN → SOCKS → HTTP fixture passed; test route restored after control socket EOF")
+            try:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+                    listener.bind(path)
+                    listener.listen(1)
+                    listener.settimeout(12)
+                    exercise(binary, full, path, server.server_address[1], listener)
+            finally:
+                server.shutdown()
+                assert_restored(original)
+    if full:
+        print("Default IPv4/IPv6 forwarding and DNS UDP through TUN/SOCKS passed; original routes restored")
+    else:
+        print("TUN to SOCKS fixture passed; test route restored after control socket EOF")
 
 
 if __name__ == "__main__":

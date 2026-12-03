@@ -4,6 +4,7 @@
   "desktopAllViaProxyDescription": "همهٔ درخواست‌های پروکسی از طریق سرورهای انتخاب‌شده هدایت می‌شوند.",
   "desktopCaptureMode": "حالت اتصال",
   "desktopStandaloneTun": "تونل مستقل TUN",
+  "desktopStandaloneTunHint": "برای اتصال به تأیید مدیر نیاز است. این اتصال در بخش VPN تنظیمات سیستم macOS نمایش داده نمی‌شود.",
   "desktopVpnTunnel": "تونل VPN",
   "desktopLocalProxy": "پروکسی محلی",
   "desktopProxyPort": "درگاه پروکسی",

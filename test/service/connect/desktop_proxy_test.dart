@@ -73,6 +73,37 @@ ConnectionRuntime _runtime({bool proxy = true}) {
 }
 
 void main() {
+  test(
+    'standalone macOS TUN keeps a private SOCKS listener and binds outbounds',
+    () {
+      final compiled = ConnectionCompiler.compile(
+        settings: ConnectionSettings(trafficMode: TrafficMode.allVpn),
+        entries: [_node],
+        regions: const RegionCatalog.empty(),
+        options: RuntimeOptions(
+          platform: ConnectionPlatform.macos,
+          proxyMode: true,
+          standaloneTun: true,
+          interfaceName: 'en0',
+          sessionDirectory: '/unused',
+          metricsPort: 18081,
+          socksPort: 10808,
+        ),
+      ).config;
+      final inbounds = (compiled['inbounds'] as List).cast<Map>();
+      expect(inbounds.any((value) => value['protocol'] == 'tun'), isFalse);
+      final socks = inbounds.singleWhere((value) => value['tag'] == 'tunIn');
+      expect(socks['protocol'], 'socks');
+      expect(socks['listen'], '127.0.0.1');
+      expect(socks['settings']['udp'], isTrue);
+      for (final outbound in (compiled['outbounds'] as List).cast<Map>()) {
+        if (outbound['protocol'] == 'freedom') {
+          expect(outbound['streamSettings']['sockopt']['interface'], 'en0');
+        }
+      }
+    },
+  );
+
   for (final platform in [
     ConnectionPlatform.macos,
     ConnectionPlatform.windows,

@@ -151,8 +151,9 @@ final class DesktopProxyHost {
       _tunRelay.exits.listen((_) {
         unawaited(
           _serial(() async {
-            if (_record?['standaloneTun'] != true || _tunRelay.isRunning)
+            if (_record?['standaloneTun'] != true || _tunRelay.isRunning) {
               return;
+            }
             try {
               await _finishEnded();
             } catch (_) {

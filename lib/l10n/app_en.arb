@@ -4,6 +4,7 @@
   "desktopAllViaProxyDescription": "Route all proxy requests through the selected servers.",
   "desktopCaptureMode": "Connection mode",
   "desktopStandaloneTun": "Standalone TUN",
+  "desktopStandaloneTunHint": "Administrator approval is required when connecting. macOS does not show this connection in System Settings > VPN.",
   "desktopVpnTunnel": "VPN tunnel",
   "desktopLocalProxy": "Local proxy",
   "desktopProxyPort": "Proxy port",
