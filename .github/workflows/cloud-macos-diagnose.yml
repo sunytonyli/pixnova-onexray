@@ -1,0 +1,57 @@
+name: Diagnose OneXray on Apple Silicon
+on:
+  push:
+    branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-macos-diagnose.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  diagnose:
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OneXray-26.11.7-macos-unsigned
+          path: package
+          repository: ${{ github.repository }}
+          run-id: 47048406151
+          github-token: ${{ github.token }}
+      - name: Check existing release credentials
+        env:
+          DEVELOPER_ID_CONFIGURED: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_P12_BASE64 != '' && secrets.KEYCHAIN_PASSWORD != '' }}
+          NOTARY_CONFIGURED: ${{ secrets.FASTLANE_ASC_KEY_ID != '' && secrets.FASTLANE_ASC_ISSUER_ID != '' && secrets.FASTLANE_ASC_KEY_BASE64 != '' }}
+        run: |
+          printf 'Developer ID and keychain configured: %s\n' "$DEVELOPER_ID_CONFIGURED"
+          printf 'Notary API key configured: %s\n' "$NOTARY_CONFIGURED"
+      - name: Inspect and launch the published app
+        run: |
+          test "$(uname -m)" = arm64
+          ditto -x -k package/OneXray-26.11.7-macos-unsigned.zip "$RUNNER_TEMP/one"
+          app="$RUNNER_TEMP/one/OneXray.app"
+          test -d "$app"
+          exec_name=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          executable="$app/Contents/MacOS/$exec_name"
+          xcrun lipo -archs "$executable"
+          xcrun vtool -arch arm64 -show-build "$executable"
+          ls -l "$executable"
+          codesign -d --verbose=4 "$app" 2>&1 || true
+          codesign --verify --deep --strict --verbose=3 "$app" 2>&1 || true
+          spctl --assess --type execute --verbose=4 "$app" 2>&1 || true
+          ulimit -c 0
+          set +e
+          "$executable" > "$RUNNER_TEMP/launch.log" 2>&1 &
+          pid=$!
+          sleep 6
+          if kill -0 "$pid" 2>/dev/null; then
+            printf 'Native launch survived startup (%s)\n' "$pid"
+            kill "$pid"
+            wait "$pid"
+          else
+            wait "$pid"
+            printf 'Native launch exited with code %s\n' "$?"
+          fi
+          tail -60 "$RUNNER_TEMP/launch.log"
+          log show --last 1m --predicate 'process == "amfid" OR process == "syspolicyd" OR process == "taskgated-helper"' --style compact 2>/dev/null | grep -i 'OneXray' | tail -25
+          exit 0
