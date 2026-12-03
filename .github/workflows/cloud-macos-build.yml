@@ -3,6 +3,7 @@ name: OneXray macOS compile
 on:
   push:
     branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-macos-build.yml]
 
 permissions:
   contents: read

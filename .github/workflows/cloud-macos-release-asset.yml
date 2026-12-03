@@ -1,0 +1,37 @@
+name: Attach existing macOS build to release
+
+on:
+  push:
+    branches: [cloud-macos-build]
+    paths: [.github/workflows/cloud-macos-release-asset.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: OneXray-26.11.7-macos-unsigned
+          path: package
+          repository: ${{ github.repository }}
+          run-id: 47048406151
+          github-token: ${{ github.token }}
+      - name: Verify and upload the macOS ZIP
+        working-directory: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          asset=OneXray-26.11.7-macos-unsigned.zip
+          unzip -tq "$asset"
+          digest="sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)"
+          release=android-26.11.7
+          gh release view "$release" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)' | grep -x true
+          gh release upload "$release" "$asset"
+          remote_digest=$(gh api "repos/$GH_REPO/releases/465989663/assets" --jq ".[] | select(.name == \"$asset\" and .state == \"uploaded\") | .digest")
+          test "$remote_digest" = "$digest"
