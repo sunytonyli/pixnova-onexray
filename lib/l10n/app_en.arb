@@ -5,6 +5,8 @@
   "desktopCaptureMode": "Connection mode",
   "desktopStandaloneTun": "Standalone TUN",
   "desktopStandaloneTunHint": "Administrator approval is required when connecting. macOS does not show this connection in System Settings > VPN.",
+  "desktopStandaloneTunBypassLan": "Bypass local networks",
+  "desktopStandaloneTunBypassLanHint": "Use the local network for private addresses and local names that macOS can resolve, including .local.",
   "desktopVpnTunnel": "VPN tunnel",
   "desktopLocalProxy": "Local proxy",
   "desktopProxyPort": "Proxy port",

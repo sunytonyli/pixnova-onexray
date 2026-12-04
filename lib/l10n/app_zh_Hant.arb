@@ -5,6 +5,8 @@
   "desktopCaptureMode": "連線方式",
   "desktopStandaloneTun": "獨立 TUN",
   "desktopStandaloneTunHint": "連線時需要管理員授權。此連線不會顯示在 macOS 的「系統設定 → VPN」中。",
+  "desktopStandaloneTunBypassLan": "區域網路直連",
+  "desktopStandaloneTunBypassLanHint": "內部 IP 和 macOS 能解析的區域網路網域使用本機網路，包括 .local 裝置名稱。",
   "desktopVpnTunnel": "VPN 通道",
   "desktopLocalProxy": "本機代理",
   "desktopProxyPort": "代理連接埠",

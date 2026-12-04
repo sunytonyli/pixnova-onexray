@@ -1,5 +1,6 @@
 """Exercise the relay and restore routes on an isolated macOS runner."""
 
+import contextlib
 import os
 import socket
 import socketserver
@@ -9,6 +10,8 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+
+from lan_fixture import LAN_MARKER, lan_fixture
 
 IPV4 = "203.0.113.77"
 IPV6 = "2001:db8::77"
@@ -95,11 +98,13 @@ def assert_restored(original):
         assert interface(destination) == expected, f"Route not restored: {destination}"
 
 
-def exercise(binary, full, path, port, listener):
+def exercise(binary, full, path, port, listener, lan, local_routes):
     common = {"control": path, "uid": str(os.geteuid()), "socks_port": str(port)}
     command = ["sudo", "-n", "/usr/bin/env"]
     if full:
         command += [binary, "--ipv6"]
+        if lan is not None:
+            command.append("--bypass-lan")
         for key, value in common.items():
             flag = "control-socket" if key == "control" else key.replace("_", "-")
             command += ["--" + flag, value]
@@ -117,6 +122,15 @@ def exercise(binary, full, path, port, listener):
                 assert (interface(IPV6) or "").startswith("utun")
                 check_http(IPV6)
                 check_dns()
+            if lan is not None:
+                assert_restored(local_routes)
+                name, http_port, answers = lan
+                reply = subprocess.check_output([
+                    "/usr/bin/curl", "--ipv4", "--noproxy", "*", "-fsS",
+                    "--max-time", "6", f"http://{name}:{http_port}/",
+                ])
+                assert reply == LAN_MARKER and answers, "LAN DNS or HTTP did not go direct"
+                print("Private IPv4/IPv6 routes and local DNS/HTTP fixture bypassed TUN")
             # Treat app crash and normal disconnect identically at the relay.
             connection.shutdown(socket.SHUT_WR)
             assert status.readline() == b"stopped\n"
@@ -126,9 +140,18 @@ def exercise(binary, full, path, port, listener):
 def main():
     binary = sys.argv[1]
     full = "--full" in sys.argv[2:]
+    bypass = "--bypass-lan" in sys.argv[2:]
+    assert full or not bypass
     original = {destination: interface(destination) for destination in (IPV4, IPV6, "default")}
     assert original[IPV4] and original["default"]
-    with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="oxtun.") as temp:
+    local_routes = {
+        destination: interface(destination)
+        for destination in ("10.242.45.76", "172.31.27.78", "192.168.99.87", "fdff::53")
+    } if bypass else {}
+    with (
+        tempfile.TemporaryDirectory(dir="/private/tmp", prefix="oxtun.") as temp,
+        lan_fixture() if bypass else contextlib.nullcontext() as lan,
+    ):
         path = str(Path(temp) / "control")
         with socketserver.ThreadingTCPServer(("127.0.0.1", 0), SocksFixture) as server:
             server.daemon_threads = True
@@ -138,10 +161,10 @@ def main():
                     listener.bind(path)
                     listener.listen(1)
                     listener.settimeout(12)
-                    exercise(binary, full, path, server.server_address[1], listener)
+                    exercise(binary, full, path, server.server_address[1], listener, lan, local_routes)
             finally:
                 server.shutdown()
-                assert_restored(original)
+                assert_restored(original | local_routes)
     if full:
         print("Default IPv4/IPv6 forwarding and DNS UDP through TUN/SOCKS passed; original routes restored")
     else:

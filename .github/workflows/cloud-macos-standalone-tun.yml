@@ -42,7 +42,7 @@ jobs:
           ditto LibXray.xcframework ../OneXray/swift/all/LibXray.xcframework
           ditto dat ../OneXray/assets/dat
           for arch in arm64 amd64; do
-            GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go
+            GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/routes.go
           done
           xcrun lipo -create "$RUNNER_TEMP/relay-arm64" "$RUNNER_TEMP/relay-amd64" -output "$RUNNER_TEMP/OneXrayTunRelay"
       - name: Check the authorization script and compile OneXray
@@ -159,7 +159,7 @@ jobs:
       - name: Verify the TUN relay with local TCP and DNS fixtures
         working-directory: libXray
         run: |
-          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/relay-lifecycle" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/main_test.go
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/relay-lifecycle" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/routes.go ../OneXray/tool/macos_tun_relay/main_test.go
           python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay-lifecycle"
-          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay" ../OneXray/tool/macos_tun_relay/main.go
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/routes.go
           python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/relay" --full

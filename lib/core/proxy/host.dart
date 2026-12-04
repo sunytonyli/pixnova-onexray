@@ -255,6 +255,7 @@ final class DesktopProxyHost {
         await _tunRelay.start(
           port: port,
           ipv6: request.tun?.enableIPv6 == true,
+          bypassLan: request.tun?.excludeLocalNetworks == true,
         );
       }
 

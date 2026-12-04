@@ -25,10 +25,11 @@ import (
 )
 
 type relayOptions struct {
-	socket string
-	uid    uint
-	port   uint
-	ipv6   bool
+	socket    string
+	uid       uint
+	port      uint
+	ipv6      bool
+	bypassLAN bool
 }
 
 func main() {
@@ -37,6 +38,7 @@ func main() {
 	flag.UintVar(&opts.uid, "uid", 0, "UID of the OneXray process")
 	flag.UintVar(&opts.port, "socks-port", 0, "OneXray loopback SOCKS port")
 	flag.BoolVar(&opts.ipv6, "ipv6", false, "Route IPv6 traffic")
+	flag.BoolVar(&opts.bypassLAN, "bypass-lan", false, "Use system routes for local networks")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -48,7 +50,18 @@ func main() {
 }
 
 func serve(ctx context.Context, opts relayOptions) error {
-	config, err := relayConfig(opts.port, opts.ipv6, nil)
+	var routes []string
+	if opts.bypassLAN {
+		localNetworks, err := attachedNetworks()
+		if err != nil {
+			return fmt.Errorf("find local networks: %w", err)
+		}
+		routes, err = routesWithLANBypass(opts.ipv6, localNetworks)
+		if err != nil {
+			return fmt.Errorf("compute LAN bypass routes: %w", err)
+		}
+	}
+	config, err := relayConfig(opts.port, opts.ipv6, routes)
 	if err != nil {
 		return err
 	}

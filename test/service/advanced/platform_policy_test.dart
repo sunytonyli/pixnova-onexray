@@ -201,6 +201,26 @@ void main() {
     }
   });
 
+  test('standalone macOS TUN carries the saved LAN bypass preference', () {
+    for (final enabled in [true, false]) {
+      final policy = PlatformPolicy.fromJson({
+        'captureMode': CaptureMode.standaloneTun.name,
+        if (!enabled) 'apple': {'allowLocalNetwork': false},
+      });
+      expect(
+        policy.toTun(ConnectionPlatform.macos).excludeLocalNetworks,
+        enabled,
+      );
+    }
+    final localProxy = PlatformPolicy.fromJson({
+      'captureMode': CaptureMode.proxy.name,
+    });
+    expect(
+      localProxy.toTun(ConnectionPlatform.macos).excludeLocalNetworks,
+      isNull,
+    );
+  });
+
   test(
     'defaults contain no demo selections and compile fixed runtime values',
     () {

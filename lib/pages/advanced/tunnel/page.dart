@@ -371,11 +371,19 @@ class VpnTunnelPane extends StatelessWidget {
                   },
           ),
         ),
-        if (standalone)
+        if (standalone) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(l.desktopStandaloneTunHint),
           ),
+          PolicyToggle(
+            controller: controller,
+            section: 'apple',
+            field: 'allowLocalNetwork',
+            title: l.desktopStandaloneTunBypassLan,
+            subtitle: l.desktopStandaloneTunBypassLanHint,
+          ),
+        ],
         if (proxy && !standalone) ...[
           SettingRow(
             title: l.desktopProxyPort,

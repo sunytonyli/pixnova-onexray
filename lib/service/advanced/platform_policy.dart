@@ -212,7 +212,11 @@ final class PlatformPolicy {
   /// Compiles for a real start. Inactive platform drafts remain in [toJson].
   TunJson toTun(ConnectionPlatform platform, {WindowsMode? windowsMode}) {
     if (usesProxy(platform)) {
-      return TunJson.fromJson({'enableIPv6': ipv6Enabled});
+      return TunJson.fromJson({
+        'enableIPv6': ipv6Enabled,
+        if (usesStandaloneTun(platform))
+          'excludeLocalNetworks': toJson()['apple']['allowLocalNetwork'],
+      });
     }
     validateDns(platform, windowsMode: windowsMode);
     final policy = toJson();

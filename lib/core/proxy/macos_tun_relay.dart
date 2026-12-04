@@ -56,7 +56,11 @@ end relayLauncher
   Stream<void> get exits => _exits.stream;
   bool get isRunning => _running;
 
-  Future<void> start({required int port, required bool ipv6}) async {
+  Future<void> start({
+    required int port,
+    required bool ipv6,
+    required bool bypassLan,
+  }) async {
     if (!available) throw StateError('The standalone TUN relay is missing.');
     if (_directory != null) {
       throw StateError('The previous standalone TUN session must stop first.');
@@ -100,6 +104,7 @@ end relayLauncher
           '--socks-port',
           '$port',
           if (ipv6) '--ipv6',
+          if (bypassLan) '--bypass-lan',
         ]);
         _authorization = authorization;
         unawaited(authorization.stdout.drain<void>());
