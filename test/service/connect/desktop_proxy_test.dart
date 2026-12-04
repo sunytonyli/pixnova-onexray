@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/ffi/windows/mode.dart';
@@ -102,6 +103,164 @@ void main() {
         }
       }
     },
+  );
+
+  test('manual direct targets precede the ordinary proxy rules', () {
+    final compiled = ConnectionCompiler.compile(
+      settings: ConnectionSettings(trafficMode: TrafficMode.allVpn),
+      entries: [_node],
+      regions: const RegionCatalog.empty(),
+      options: RuntimeOptions(
+        platform: ConnectionPlatform.macos,
+        proxyMode: true,
+        standaloneTun: true,
+        standaloneDirectTargets: ['cbi.com', '192.168.0.8', '10.0.0.0/8'],
+        interfaceName: 'en0',
+        sessionDirectory: '/unused',
+        metricsPort: 18081,
+        socksPort: 10808,
+      ),
+    ).config;
+    final managed = (compiled['inbounds'] as List).first as Map;
+    expect(managed['sniffing']['routeOnly'], isTrue);
+    final rules = (compiled['routing']['rules'] as List).cast<Map>();
+    expect(rules[0]['ip'], ['192.168.0.8', '10.0.0.0/8']);
+    expect(rules[1]['domain'], ['domain:cbi.com']);
+    final tag = rules[0]['outboundTag'];
+    expect(rules[1]['outboundTag'], tag);
+    expect(
+      rules.take(2).every((rule) => rule['inboundTag'].single == 'tunIn'),
+      isTrue,
+    );
+    final direct = (compiled['outbounds'] as List).singleWhere(
+      (entry) => entry['tag'] == tag,
+    );
+    expect(direct['protocol'], 'freedom');
+    expect(direct['streamSettings']['sockopt']['interface'], 'en0');
+  });
+
+  final xrayFixture = Platform.environment['ONEXRAY_DIRECT_TEST_XRAY'];
+  test(
+    'Xray sends listed IPs and detected domains direct ahead of Raw rules',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'pixnova-direct-test-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        request.response.write('direct-ok');
+        await request.response.close();
+      });
+      for (final (targets, matchedHost) in [
+        (['127.0.0.1'], '127.0.0.1'),
+        (['cbi.test'], 'internal.cbi.test'),
+      ]) {
+        Future<int> freePort() async {
+          final probe = await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            0,
+          );
+          final port = probe.port;
+          await probe.close();
+          return port;
+        }
+
+        final socksPort = await freePort();
+        final metricsPort = await freePort();
+        final config = ConnectionCompiler.compile(
+          settings: ConnectionSettings(expert: true),
+          entries: const [],
+          raw: {
+            'dns': {
+              'servers': ['1.1.1.1'],
+            },
+            'outbounds': [
+              {'tag': 'default-block', 'protocol': 'blackhole'},
+            ],
+            'routing': {
+              'rules': [
+                {
+                  'inboundTag': ['tunIn'],
+                  'outboundTag': 'default-block',
+                },
+              ],
+            },
+          },
+          regions: const RegionCatalog.empty(),
+          options: RuntimeOptions(
+            platform: ConnectionPlatform.macos,
+            proxyMode: true,
+            standaloneTun: true,
+            standaloneDirectTargets: targets,
+            interfaceName: Platform.isMacOS ? 'lo0' : 'lo',
+            sessionDirectory: root.path,
+            metricsPort: metricsPort,
+            socksPort: socksPort,
+          ),
+        );
+        final path = File('${root.path}/xray.json');
+        await path.writeAsString(config.xrayJson);
+        final core = await Process.start(xrayFixture!, [
+          'run',
+          '-config',
+          path.path,
+        ]);
+        final stderr = utf8.decoder.bind(core.stderr).join();
+        final stdout = utf8.decoder.bind(core.stdout).join();
+        try {
+          var ready = false;
+          for (var attempt = 0; attempt < 40; attempt++) {
+            try {
+              final socket = await Socket.connect(
+                InternetAddress.loopbackIPv4,
+                socksPort,
+                timeout: const Duration(milliseconds: 200),
+              );
+              socket.destroy();
+              ready = true;
+              break;
+            } on SocketException {
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+            }
+          }
+          if (!ready) {
+            core.kill();
+            fail('Xray did not start: ${await stderr} ${await stdout}');
+          }
+          Future<ProcessResult> request(String host) =>
+              Process.run('/usr/bin/curl', [
+                '--noproxy',
+                '',
+                '--socks5',
+                '127.0.0.1:$socksPort',
+                '--header',
+                'Host: $host',
+                '--max-time',
+                '4',
+                '--fail',
+                '--silent',
+                '--show-error',
+                'http://127.0.0.1:${server.port}/',
+              ]);
+
+          final direct = await request(matchedHost);
+          expect(direct.exitCode, 0, reason: '${direct.stderr}');
+          expect(direct.stdout, 'direct-ok');
+          if (matchedHost != '127.0.0.1') {
+            final unmatched = await request('not-cbi.test');
+            expect(unmatched.exitCode, isNot(0));
+          }
+        } finally {
+          core.kill();
+          await core.exitCode.timeout(const Duration(seconds: 5));
+        }
+      }
+    },
+    skip: xrayFixture == null
+        ? 'Requires the pinned Xray fixture binary'
+        : false,
   );
 
   for (final platform in [

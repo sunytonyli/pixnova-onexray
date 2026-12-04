@@ -78,6 +78,52 @@ void main() {
     expect(PlatformPolicy.fromJson({'proxyPort': 65535}).proxyPort, 65535);
   });
 
+  test('standalone direct targets normalize input and require reconnect', () {
+    final initial = PlatformPolicy.fromJson({'captureMode': 'standaloneTun'});
+    final policy = PlatformPolicy.fromJson({
+      ...initial.toJson(),
+      'standaloneDirectTargets': [
+        ' CBI.COM. ',
+        '*.cbi.com',
+        '10.20.4.5/16',
+        '192.168.1.20',
+        '2001:db8::123/64',
+        '',
+      ],
+    });
+    expect(policy.standaloneDirectTargets, [
+      'cbi.com',
+      '10.20.0.0/16',
+      '192.168.1.20',
+      '2001:db8::/64',
+    ]);
+    expect(
+      PolicyEditorService.sameRuntime(
+        initial,
+        policy,
+        ConnectionPlatform.macos,
+      ),
+      isFalse,
+    );
+    expect(
+      PolicyEditorService.sameRuntime(initial, policy, ConnectionPlatform.ios),
+      isTrue,
+    );
+    for (final value in [
+      '300.20.1.9',
+      'https://cbi.com',
+      '10.0.0.1/33',
+      'bad..test',
+    ]) {
+      expect(
+        () => PlatformPolicy.fromJson({
+          'standaloneDirectTargets': [value],
+        }),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('only effective desktop proxy choices require reconnect', () {
     final tunnel = PlatformPolicy.fromJson({
       'xrayOutboundInterfaceName': 'Ethernet',

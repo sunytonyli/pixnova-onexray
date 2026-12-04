@@ -439,6 +439,9 @@ class ConnectionPreparation {
             relayInterface ??
             (proxyMode ? '' : policy.xrayOutboundInterfaceName),
         standaloneTun: standaloneTun,
+        standaloneDirectTargets: standaloneTun
+            ? policy.standaloneDirectTargets
+            : const [],
         logEnabled: policy.logEnabled,
         logLevel: policy.logLevel,
         dnsLog: policy.recordDns,

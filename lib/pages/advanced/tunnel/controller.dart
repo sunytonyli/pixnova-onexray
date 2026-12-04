@@ -11,6 +11,7 @@ import 'package:onexray/pages/shared/widgets/settings_page.dart';
 import 'package:onexray/service/connect/failure.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/advanced/policy_editor.dart';
+import 'package:onexray/service/advanced/direct_targets.dart';
 import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/advanced/tunnel/interface.dart';
@@ -190,6 +191,20 @@ class PolicyEditorController extends PageCubit<PolicyEditorPageState> {
       supportsProxy &&
       (value['captureMode'] == 'proxy' ||
           value['captureMode'] == 'standaloneTun');
+  bool get standaloneTun =>
+      platform == ConnectionPlatform.macos &&
+      value['captureMode'] == CaptureMode.standaloneTun.name;
+  List<String> get standaloneDirectTargets =>
+      (value['standaloneDirectTargets'] as List).cast<String>();
+  bool get directTargetsValid {
+    try {
+      DirectTargets.normalize(standaloneDirectTargets);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
   bool get activeProxy => state.connection.runtime?.isProxy ?? proxyMode;
 
   Future<void> loadProxyCapability() async {
@@ -599,6 +614,7 @@ class PolicyEditorController extends PageCubit<PolicyEditorPageState> {
   }
 
   String? validationHint(AppLocalizations l) {
+    if (!directTargetsValid) return l.desktopStandaloneDirectTargetsInvalid;
     if (proxyMode) {
       final port = value['proxyPort'] as int;
       if (port < 1024 || port > 65535) return l.localApiPortInvalid;

@@ -150,6 +150,7 @@ class VpnTunnelPane extends StatelessWidget {
                         ),
                     ],
                   ),
+                  if (controller.standaloneTun) _directTargets(controller, l),
                   SettingSection(
                     key: const ValueKey('tunnel-system-capture'),
                     icon: LucideIcons.shield,
@@ -337,13 +338,50 @@ class VpnTunnelPane extends StatelessWidget {
     );
   }
 
+  Widget _directTargets(
+    PolicyEditorController controller,
+    AppLocalizations l,
+  ) => SettingSection(
+    title: l.desktopStandaloneDirectTargets,
+    description: l.desktopStandaloneDirectTargetsHint,
+    padding: EdgeInsets.zero,
+    children: [
+      Semantics(
+        label: l.desktopStandaloneDirectTargets,
+        child: TextFormField(
+          key: ValueKey(
+            controller.draft!.original.policy.standaloneDirectTargets.join(
+              '\n',
+            ),
+          ),
+          initialValue: controller.standaloneDirectTargets.join('\n'),
+          onChanged: (value) =>
+              controller.update('standaloneDirectTargets', value.split('\n')),
+          enabled: !controller.blocked && !controller.runtimeBusy,
+          textDirection: TextDirection.ltr,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.multiline,
+          minLines: 3,
+          maxLines: 8,
+          decoration: InputDecoration(
+            hintText: 'cbi.com\n192.168.1.20\n10.20.0.0/16',
+            errorText: controller.directTargetsValid
+                ? null
+                : l.desktopStandaloneDirectTargetsInvalid,
+          ),
+        ),
+      ),
+    ],
+  );
+
   Widget _proxySettings(
     BuildContext context,
     PolicyEditorController controller,
     AppLocalizations l,
   ) {
     final proxy = controller.proxyMode;
-    final standalone = controller.value['captureMode'] == 'standaloneTun';
+    final standalone = controller.standaloneTun;
     final supported = controller.state.systemProxySupported;
     return Column(
       key: const ValueKey('desktop-proxy-settings'),

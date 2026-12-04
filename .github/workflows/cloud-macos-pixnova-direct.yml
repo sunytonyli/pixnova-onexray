@@ -1,9 +1,9 @@
-name: Publish Pixnova Link with macOS LAN bypass
+name: Publish Pixnova Link with manual direct targets
 on:
   push:
-    branches: [cloud-macos-pixnova-lan]
+    branches: [cloud-macos-pixnova-direct]
 concurrency:
-  group: pixnova-link-macos-lan
+  group: pixnova-link-macos-direct
   cancel-in-progress: true
 permissions:
   contents: read
@@ -48,6 +48,7 @@ jobs:
             GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/routes.go
           done
           xcrun lipo -create "$RUNNER_TEMP/relay-arm64" "$RUNNER_TEMP/relay-amd64" -output "$RUNNER_TEMP/OneXrayTunRelay"
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/direct-test-xray" github.com/xtls/xray-core/main
       - name: Check the authorization script and compile OneXray
         working-directory: OneXray
         run: |
@@ -62,8 +63,9 @@ jobs:
           dart --packages=.dart_tool/package_config.json tool/ffigen.dart
           flutter gen-l10n
           flutter analyze --no-pub
-          flutter test --no-pub \
+          ONEXRAY_DIRECT_TEST_XRAY="$RUNNER_TEMP/direct-test-xray" flutter test --no-pub \
             test/service/advanced/platform_policy_test.dart \
+            test/service/advanced/desktop_proxy_policy_test.dart \
             test/service/connect/desktop_proxy_test.dart \
             test/service/launch/setup_test.dart \
             test/pages/launch/setup_view_test.dart \
@@ -120,11 +122,11 @@ jobs:
               subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
           PY
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/test-package/Pixnova-Link-26.11.7-macos-standalone-tun-lan-test.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/test-package/Pixnova-Link-26.11.7-macos-standalone-tun-direct-test.zip"
       - name: Verify the extracted package and launch on Apple Silicon
         run: |
           cd "$RUNNER_TEMP/test-package"
-          zip=Pixnova-Link-26.11.7-macos-standalone-tun-lan-test.zip
+          zip=Pixnova-Link-26.11.7-macos-standalone-tun-direct-test.zip
           unzip -tq "$zip"
           ditto -x -k "$zip" "$RUNNER_TEMP/extracted"
           app="$RUNNER_TEMP/extracted/Pixnova Link.app"
@@ -150,10 +152,10 @@ jobs:
             exit 1
           fi
           echo 'Arm64 executable survived startup'
-          shasum -a 256 "$zip" > SHA256SUMS-macos-pixnova-link-lan
+          shasum -a 256 "$zip" > SHA256SUMS-macos-pixnova-link-direct
       - uses: actions/upload-artifact@v7
         with:
-          name: Pixnova-Link-macOS-standalone-tun-lan-test
+          name: Pixnova-Link-macOS-standalone-tun-direct-test
           path: ${{ runner.temp }}/test-package/
           if-no-files-found: error
 
@@ -189,15 +191,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Pixnova-Link-macOS-standalone-tun-lan-test
+          name: Pixnova-Link-macOS-standalone-tun-direct-test
           path: package
       - name: Verify digest and publish the macOS test package
         working-directory: package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c SHA256SUMS-macos-pixnova-link-lan
+          sha256sum -c SHA256SUMS-macos-pixnova-link-direct
           gh release upload android-26.11.7 \
-            Pixnova-Link-26.11.7-macos-standalone-tun-lan-test.zip \
-            SHA256SUMS-macos-pixnova-link-lan \
+            Pixnova-Link-26.11.7-macos-standalone-tun-direct-test.zip \
+            SHA256SUMS-macos-pixnova-link-direct \
             --repo "$GITHUB_REPOSITORY"

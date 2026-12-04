@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:onexray/core/ffi/windows/model.dart';
 import 'package:onexray/core/ffi/windows/mode.dart';
 import 'package:onexray/core/model/tun_json.dart';
+import 'package:onexray/service/advanced/direct_targets.dart';
 import 'package:onexray/service/connect/dialing.dart';
 import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/shared/xray/lan_proxy_auth.dart';
@@ -40,6 +41,9 @@ final class PlatformPolicy {
     if (!CaptureMode.values.any((mode) => mode.name == policy['captureMode'])) {
       throw const FormatException('Invalid desktop capture mode');
     }
+    policy['standaloneDirectTargets'] = DirectTargets.normalize(
+      policy['standaloneDirectTargets'] as List<String>,
+    );
     final proxyPort = policy['proxyPort'] as int;
     if (proxyPort < 1024 || proxyPort > 65535) {
       throw const FormatException('Proxy port must be between 1024 and 65535');
@@ -122,6 +126,8 @@ final class PlatformPolicy {
       CaptureMode.values.byName(toJson()['captureMode'] as String);
   bool get autoSetSystemProxy => toJson()['autoSetSystemProxy'] as bool;
   int get proxyPort => toJson()['proxyPort'] as int;
+  List<String> get standaloneDirectTargets =>
+      (toJson()['standaloneDirectTargets'] as List).cast<String>();
   bool usesStandaloneTun(ConnectionPlatform platform) =>
       platform == ConnectionPlatform.macos &&
       captureMode == CaptureMode.standaloneTun;
@@ -328,6 +334,7 @@ final class PlatformPolicy {
 
 const _defaults = <String, dynamic>{
   'captureMode': 'tun',
+  'standaloneDirectTargets': <String>[],
   'autoSetSystemProxy': false,
   'proxyPort': 10808,
   'ipv6Enabled': true,

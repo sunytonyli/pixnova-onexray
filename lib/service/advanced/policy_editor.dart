@@ -321,7 +321,15 @@ class PolicyEditorService {
       result['captureMode'] = policy.captureMode.name;
       if (policy.usesProxy(platform)) {
         result['proxyPort'] = policy.proxyPort;
-        result['autoSetSystemProxy'] = policy.autoSetSystemProxy;
+        if (policy.usesStandaloneTun(platform)) {
+          result['excludeLocalNetworks'] = policy
+              .toTun(platform)
+              .excludeLocalNetworks;
+          result['standaloneDirectTargets'] = policy.standaloneDirectTargets
+              .toSet();
+        } else {
+          result['autoSetSystemProxy'] = policy.autoSetSystemProxy;
+        }
         return result;
       }
     }

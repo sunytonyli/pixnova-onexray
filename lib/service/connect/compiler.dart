@@ -14,6 +14,7 @@ import 'package:onexray/service/connect/routing/region_catalog.dart';
 import 'package:onexray/service/connect/routing/custom/state.dart';
 import 'package:onexray/service/connect/routing/custom/configuration.dart';
 import 'package:onexray/service/connect/routing/custom/advanced.dart';
+import 'package:onexray/service/advanced/direct_targets.dart';
 import 'package:onexray/service/connect/routing/dns.dart';
 import 'package:onexray/service/connect/routing/dns_forwarding.dart';
 import 'package:onexray/service/connect/routing/options.dart';
@@ -127,6 +128,7 @@ class RuntimeOptions {
   final String tunDnsIpv6Address;
   final String interfaceName;
   final bool standaloneTun;
+  final List<String> standaloneDirectTargets;
   final bool logEnabled;
   final bool logFilesSupported;
   final String logLevel;
@@ -150,6 +152,7 @@ class RuntimeOptions {
     this.tunDnsIpv6Address = '2001:4860:4860::8888',
     this.interfaceName = '',
     this.standaloneTun = false,
+    this.standaloneDirectTargets = const [],
     this.logEnabled = false,
     this.logFilesSupported = true,
     this.logLevel = 'warning',
@@ -418,6 +421,7 @@ class ConnectionCompiler {
               options,
               includeLanProxy: options.lanProxyEnabled,
             ),
+            options,
           ),
           entries: entries,
           finalExit: null,
@@ -638,7 +642,7 @@ class ConnectionCompiler {
       config = normal.toJson();
     }
     return CompiledConnection(
-      xrayJson: _encodeRuntime(config, profile?.geoData),
+      xrayJson: _encodeRuntime(config, options, profile?.geoData),
       entries: entries,
       finalExit: finalExit,
       nodeTags: nodeTags,
@@ -647,12 +651,78 @@ class ConnectionCompiler {
   }
 
   static String _encodeRuntime(
-    Map<String, dynamic> config, [
+    Map<String, dynamic> config,
+    RuntimeOptions options, [
     ProviderGeoDataBinding? geoData,
   ]) {
+    if (options.standaloneTun && options.standaloneDirectTargets.isNotEmpty) {
+      _applyStandaloneDirectTargets(config, options);
+    }
     final encoded = jsonEncode(config);
     (geoData ?? const ProviderGeoDataBinding()).requireInScope(config, encoded);
     return encoded;
+  }
+
+  static void _applyStandaloneDirectTargets(
+    Map<String, dynamic> config,
+    RuntimeOptions options,
+  ) {
+    final targets = DirectTargets.normalize(options.standaloneDirectTargets);
+    final ips = targets.where(DirectTargets.isIp).toList();
+    final domains = [
+      for (final target in targets)
+        if (!DirectTargets.isIp(target)) 'domain:$target',
+    ];
+    if (ips.isEmpty && domains.isEmpty) return;
+
+    final inbound = _objects(
+      config,
+      'inbounds',
+    ).singleWhere((entry) => entry['tag'] == 'tunIn');
+    final sniffing = _object(inbound, 'sniffing');
+    if (domains.isNotEmpty) {
+      sniffing['enabled'] = true;
+      sniffing['metadataOnly'] = false;
+      sniffing['destOverride'] = {
+        ...(sniffing['destOverride'] as List? ?? const []),
+        'http',
+        'tls',
+        'quic',
+      }.toList();
+    }
+    // Match the IP the client actually dialed as well as any detected name.
+    if (sniffing['enabled'] == true) sniffing['routeOnly'] = true;
+
+    final outbounds = _objects(config, 'outbounds');
+    final tags = outbounds.map((outbound) => outbound['tag']).toSet();
+    const baseTag = 'app-standalone-direct';
+    var tag = baseTag;
+    for (var suffix = 1; tags.contains(tag); suffix++) {
+      tag = '$baseTag-$suffix';
+    }
+    outbounds.add(
+      createFreedomOutbound(
+        tag: tag,
+        interfaceName: options.interfaceName,
+      ).toJson(),
+    );
+    config['outbounds'] = outbounds;
+    final routing = _object(config, 'routing');
+    routing['rules'] = [
+      if (ips.isNotEmpty)
+        XrayRoutingRule(
+          inboundTag: ['tunIn'],
+          ip: ips,
+          outboundTag: tag,
+        ).toJson(),
+      if (domains.isNotEmpty)
+        XrayRoutingRule(
+          inboundTag: ['tunIn'],
+          domain: domains,
+          outboundTag: tag,
+        ).toJson(),
+      ..._objects(routing, 'rules'),
+    ];
   }
 
   static Map<String, dynamic> _node(ResolvedServer node, String tag) {
