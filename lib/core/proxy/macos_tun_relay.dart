@@ -60,6 +60,8 @@ end relayLauncher
     required int port,
     required bool ipv6,
     required bool bypassLan,
+    int? dnsPort,
+    List<String> dnsDomains = const [],
   }) async {
     if (!available) throw StateError('The standalone TUN relay is missing.');
     if (_directory != null) {
@@ -105,6 +107,8 @@ end relayLauncher
           '$port',
           if (ipv6) '--ipv6',
           if (bypassLan) '--bypass-lan',
+          if (dnsPort != null) '--direct-dns-port=$dnsPort',
+          for (final domain in dnsDomains) '--direct-dns-domain=$domain',
         ]);
         _authorization = authorization;
         unawaited(authorization.stdout.drain<void>());

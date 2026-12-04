@@ -10,6 +10,7 @@ import 'package:onexray/core/pigeon/host_api.dart';
 import 'package:onexray/core/pigeon/model.dart';
 import 'package:onexray/service/advanced/local_api/service.dart';
 import 'package:onexray/service/connect/compiler.dart';
+import 'package:onexray/service/connect/macos_direct_dns.dart';
 import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:onexray/service/advanced/xray/geodata/service.dart';
 import 'package:onexray/service/shared/share/configuration_transfer.dart';
@@ -26,13 +27,14 @@ import 'package:path/path.dart' as p;
 Future<List<int>> allocateRuntimePorts(
   List<dynamic> rawInbounds, {
   List<int> excludePorts = const [],
+  int count = 2,
   Future<List<int>> Function(int count, {List<int>? excludePorts})?
   getFreePorts,
 }) async {
   final allocate = getFreePorts ?? AppHostApi().getFreePorts;
   for (var attempt = 0; attempt < 5; attempt++) {
     final candidates = await allocate(
-      2,
+      count,
       excludePorts: excludePorts.isEmpty ? null : excludePorts,
     );
     if (!rawInbounds.any(
@@ -398,8 +400,12 @@ class ConnectionPreparation {
         'LAN proxy port conflicts with the HTTP API port',
       );
     }
+    final directDns = standaloneTun
+        ? await macDirectDns(policy.standaloneDirectTargets)
+        : null;
     final ports = await allocateRuntimePorts(
       userInbounds.cast<Map<String, dynamic>>(),
+      count: directDns == null ? 2 : 3,
       excludePorts: [
         ?apiPort,
         if (shareLanProxy) policy.lanProxyPort,
@@ -439,6 +445,7 @@ class ConnectionPreparation {
             relayInterface ??
             (proxyMode ? '' : policy.xrayOutboundInterfaceName),
         standaloneTun: standaloneTun,
+        macDirectDns: directDns,
         standaloneDirectTargets: standaloneTun
             ? policy.standaloneDirectTargets
             : const [],
@@ -500,6 +507,8 @@ class ConnectionPreparation {
           : (proxyMode ? 'proxy' : 'tun'),
       autoSetSystemProxy:
           proxyMode && !standaloneTun && policy.autoSetSystemProxy,
+      standaloneDnsPort: directDns == null ? null : ports[2],
+      standaloneDnsDomains: directDns?.domains,
     );
     return ConnectionRuntime.create(
       configuration: configuration,

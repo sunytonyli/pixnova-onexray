@@ -29,7 +29,7 @@ func TestRelayControlFileDescriptor(t *testing.T) {
 		uid:    uint(uid),
 		port:   uint(port),
 	}
-	config, err := relayConfig(opts.port, false, []string{"203.0.113.77/32"})
+	config, err := relayConfigFor(opts, []string{"203.0.113.77/32"})
 	if err != nil {
 		t.Fatal(err)
 	}

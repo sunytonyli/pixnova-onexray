@@ -256,6 +256,8 @@ final class DesktopProxyHost {
           port: port,
           ipv6: request.tun?.enableIPv6 == true,
           bypassLan: request.tun?.excludeLocalNetworks == true,
+          dnsPort: request.standaloneDnsPort,
+          dnsDomains: request.standaloneDnsDomains ?? const [],
         );
       }
 

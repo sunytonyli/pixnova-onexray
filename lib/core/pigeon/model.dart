@@ -14,6 +14,8 @@ class StartVpnRequest {
   String? metadataJson;
   String captureMode;
   bool autoSetSystemProxy;
+  int? standaloneDnsPort;
+  List<String>? standaloneDnsDomains;
 
   StartVpnRequest(
     this.tun,
@@ -24,6 +26,8 @@ class StartVpnRequest {
     this.metadataJson,
     this.captureMode = 'tun',
     this.autoSetSystemProxy = false,
+    this.standaloneDnsPort,
+    this.standaloneDnsDomains,
   });
 
   factory StartVpnRequest.fromJson(Map<String, dynamic> json) {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/db/database/enum.dart';
@@ -9,6 +10,7 @@ import 'package:onexray/core/pigeon/constants.dart';
 import 'package:onexray/core/tools/json.dart';
 import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/connect/dialing.dart';
+import 'package:onexray/service/connect/macos_direct_dns.dart';
 import 'package:onexray/service/connect/runtime_network_policy.dart';
 import 'package:onexray/service/connect/routing/region_catalog.dart';
 import 'package:onexray/service/connect/routing/custom/state.dart';
@@ -129,6 +131,7 @@ class RuntimeOptions {
   final String interfaceName;
   final bool standaloneTun;
   final List<String> standaloneDirectTargets;
+  final MacDirectDns? macDirectDns;
   final bool logEnabled;
   final bool logFilesSupported;
   final String logLevel;
@@ -153,6 +156,7 @@ class RuntimeOptions {
     this.interfaceName = '',
     this.standaloneTun = false,
     this.standaloneDirectTargets = const [],
+    this.macDirectDns,
     this.logEnabled = false,
     this.logFilesSupported = true,
     this.logLevel = 'warning',
@@ -701,15 +705,21 @@ class ConnectionCompiler {
     for (var suffix = 1; tags.contains(tag); suffix++) {
       tag = '$baseTag-$suffix';
     }
-    outbounds.add(
-      createFreedomOutbound(
-        tag: tag,
-        interfaceName: options.interfaceName,
-      ).toJson(),
-    );
-    config['outbounds'] = outbounds;
+    final direct = createFreedomOutbound(
+      tag: tag,
+      interfaceName: options.interfaceName,
+    ).toJson();
+    final directDns = options.macDirectDns;
+    if (directDns != null) {
+      // The relay sends the name recovered from the temporary DNS address.
+      // A failed private lookup must not retry through macOS's temporary scope.
+      direct['settings'] = {'targetStrategy': 'ForceIP'};
+    }
+    outbounds.add(direct);
     final routing = _object(config, 'routing');
     routing['rules'] = [
+      if (directDns != null)
+        ..._applyDirectDns(config, outbounds, tag, options, directDns),
       if (ips.isNotEmpty)
         XrayRoutingRule(
           inboundTag: ['tunIn'],
@@ -724,7 +734,62 @@ class ConnectionCompiler {
         ).toJson(),
       ..._objects(routing, 'rules'),
     ];
+    config['outbounds'] = outbounds;
     config['routing'] = routing;
+  }
+
+  static List<Map<String, dynamic>> _applyDirectDns(
+    Map<String, dynamic> config,
+    List<Map<String, dynamic>> outbounds,
+    String directTag,
+    RuntimeOptions options,
+    MacDirectDns scope,
+  ) {
+    final dns = _object(config, 'dns');
+    if (dns['script'] != null) {
+      throw const FormatException(
+        'The imported DNS script does not support macOS scoped direct domains',
+      );
+    }
+    final upstreamTag = '$directTag-dns';
+    final localTag = '$directTag-dns-loopback';
+    final tags = {upstreamTag, localTag};
+    if (outbounds.any((outbound) => tags.contains(outbound['tag']))) {
+      throw const FormatException('Conflicting standalone direct DNS tags');
+    }
+    final groups = scope.groups;
+    final servers = <Map<String, dynamic>>[];
+    var usesLoopback = false;
+    for (final group in groups) {
+      for (final (index, server) in group.servers.indexed) {
+        final loopback = InternetAddress(server.address).isLoopback;
+        usesLoopback |= loopback;
+        servers.add({
+          ...XrayDnsServer(
+            address: server.address,
+            tag: loopback ? localTag : upstreamTag,
+            domains: ['domain:${group.domain}'],
+            skipFallback: true,
+            finalQuery: index == group.servers.length - 1,
+            queryStrategy: options.ipv6 ? 'UseIP' : 'UseIPv4',
+          ).toJson(),
+          'port': server.port,
+        });
+      }
+    }
+    dns['servers'] = [...servers, ...(dns['servers'] as List? ?? const [])];
+    config['dns'] = dns;
+    if (usesLoopback) {
+      outbounds.add(createFreedomOutbound(tag: localTag).toJson());
+    }
+    return [
+      XrayRoutingRule(
+        inboundTag: [upstreamTag],
+        outboundTag: directTag,
+      ).toJson(),
+      if (usesLoopback)
+        XrayRoutingRule(inboundTag: [localTag], outboundTag: localTag).toJson(),
+    ];
   }
 
   static Map<String, dynamic> _node(ResolvedServer node, String tag) {

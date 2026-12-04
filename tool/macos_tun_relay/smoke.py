@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 from pathlib import Path
 
@@ -32,11 +33,22 @@ class SocksFixture(socketserver.StreamRequestHandler):
         self.wfile.write(b"\x05\x00")
         version, command, _, address_type = self.rfile.read(4)
         assert version == 5
-        family, size = {1: (socket.AF_INET, 4), 4: (socket.AF_INET6, 16)}[address_type]
-        destination = socket.inet_ntop(family, self.rfile.read(size))
+        if address_type == 3:
+            size = self.rfile.read(1)[0]
+            destination = self.rfile.read(size).decode("ascii")
+        else:
+            family, size = {1: (socket.AF_INET, 4), 4: (socket.AF_INET6, 16)}[address_type]
+            destination = socket.inet_ntop(family, self.rfile.read(size))
         port = int.from_bytes(self.rfile.read(2), "big")
         if command == 3:
             self.dns()
+            return
+        scoped = getattr(self.server, "scoped_domain", None)
+        if scoped is not None and destination == scoped[0]:
+            assert command == 1 and port == scoped[1]
+            self.wfile.write(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+            assert self.rfile.read(5) == b"hello"
+            self.wfile.write(b"direct")
             return
         assert command == 1 and destination in (IPV4, IPV6) and port == 18765
         self.wfile.write(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
@@ -98,13 +110,18 @@ def assert_restored(original):
         assert interface(destination) == expected, f"Route not restored: {destination}"
 
 
-def exercise(binary, full, path, port, listener, lan, local_routes):
+def exercise(binary, full, path, port, listener, lan, local_routes, scoped):
     common = {"control": path, "uid": str(os.geteuid()), "socks_port": str(port)}
     command = ["sudo", "-n", "/usr/bin/env"]
     if full:
         command += [binary, "--ipv6"]
         if lan is not None:
             command.append("--bypass-lan")
+        if scoped is not None:
+            with socket.socket() as port_probe:
+                port_probe.bind(("127.0.0.1", 0))
+                dns_port = port_probe.getsockname()[1]
+            command += [f"--direct-dns-port={dns_port}", f"--direct-dns-domain={scoped[0]}"]
         for key, value in common.items():
             flag = "control-socket" if key == "control" else key.replace("_", "-")
             command += ["--" + flag, value]
@@ -122,7 +139,9 @@ def exercise(binary, full, path, port, listener, lan, local_routes):
                 assert (interface(IPV6) or "").startswith("utun")
                 check_http(IPV6)
                 check_dns()
-            if lan is not None:
+            if scoped is not None:
+                check_scoped_domain(*scoped)
+            elif lan is not None:
                 assert_restored(local_routes)
                 name, http_port, answers = lan
                 reply = subprocess.check_output([
@@ -137,11 +156,22 @@ def exercise(binary, full, path, port, listener, lan, local_routes):
         assert relay.wait(timeout=10) == 0
 
 
+def check_scoped_domain(name, port):
+    # Use the OS resolver. An opaque TCP exchange carries no Host header or SNI.
+    address = socket.getaddrinfo(name, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+    assert address.startswith(("198.18.",)), f"Expected a synthetic DNS address, got {address}"
+    with socket.create_connection((address, port), timeout=4) as client:
+        client.sendall(b"hello")
+        assert client.recv(6) == b"direct"
+    print("macOS scoped DNS recovered the direct domain for opaque TCP")
+
 def main():
     binary = sys.argv[1]
     full = "--full" in sys.argv[2:]
     bypass = "--bypass-lan" in sys.argv[2:]
+    scoped_dns = "--scoped-dns" in sys.argv[2:]
     assert full or not bypass
+    assert not scoped_dns or bypass
     original = {destination: interface(destination) for destination in (IPV4, IPV6, "default")}
     assert original[IPV4] and original["default"]
     local_routes = {
@@ -154,6 +184,8 @@ def main():
     ):
         path = str(Path(temp) / "control")
         with socketserver.ThreadingTCPServer(("127.0.0.1", 0), SocksFixture) as server:
+            scoped = (lan[0], lan[1]) if scoped_dns else None
+            server.scoped_domain = scoped
             server.daemon_threads = True
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
@@ -161,7 +193,16 @@ def main():
                     listener.bind(path)
                     listener.listen(1)
                     listener.settimeout(12)
-                    exercise(binary, full, path, server.server_address[1], listener, lan, local_routes)
+                    exercise(binary, full, path, server.server_address[1], listener, lan, local_routes, scoped)
+                if scoped is not None:
+                    for _ in range(20):
+                        restored = socket.getaddrinfo(scoped[0], scoped[1], socket.AF_INET, socket.SOCK_STREAM)
+                        if restored and restored[0][4][0] == "192.168.251.77":
+                            break
+                        time.sleep(0.2)
+                    else:
+                        raise AssertionError("Original local DNS was not restored")
+                    print("Original macOS DNS scope restored")
             finally:
                 server.shutdown()
                 assert_restored(original | local_routes)

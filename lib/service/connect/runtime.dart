@@ -238,6 +238,8 @@ class ConnectionRuntime {
       snapshotToken: request.snapshotToken,
       metadataJson: metadataJson,
       captureMode: request.captureMode,
+      standaloneDnsPort: request.standaloneDnsPort,
+      standaloneDnsDomains: request.standaloneDnsDomains,
       autoSetSystemProxy: request.autoSetSystemProxy,
     );
     return ConnectionRuntime._(

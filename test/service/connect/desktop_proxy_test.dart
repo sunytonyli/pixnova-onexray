@@ -7,6 +7,7 @@ import 'package:onexray/core/pigeon/model.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:onexray/service/connect/compiler.dart';
+import 'package:onexray/service/connect/macos_direct_dns.dart';
 import 'package:onexray/service/connect/runtime.dart';
 import 'package:onexray/service/connect/runtime_host.dart';
 import 'package:onexray/service/connect/routing/custom/advanced.dart';
@@ -139,6 +140,47 @@ void main() {
     expect(direct['streamSettings']['sockopt']['interface'], 'en0');
   });
 
+  test('macOS direct DNS keeps the most specific original resolver', () {
+    final scope = parseMacDirectDns(
+      ['cbi.test'],
+      """
+DNS configuration
+
+resolver #1
+  nameserver[0] : 192.168.1.1
+
+resolver #2
+  domain : git.cbi.test
+  nameserver[0] : 10.4.0.53
+  port : 1053
+  order : 200
+  flags : Supplemental
+
+resolver #3
+  domain : cbi.test
+  nameserver[0] : 127.0.0.1
+  port : 49245
+  options : pixnova-direct
+  order : 1
+  flags : Supplemental
+
+DNS configuration (for scoped queries)
+
+resolver #1
+  nameserver[0] : 10.13.0.53
+""",
+    );
+    expect(scope.domains, ['git.cbi.test', 'cbi.test']);
+    expect(scope.groups.first.servers.single, (
+      address: '10.4.0.53',
+      port: 1053,
+    ));
+    expect(scope.groups.last.servers.single, (
+      address: '192.168.1.1',
+      port: 53,
+    ));
+  });
+
   final xrayFixture = Platform.environment['ONEXRAY_DIRECT_TEST_XRAY'];
   test(
     'Xray sends listed IPs and detected domains direct ahead of Raw rules',
@@ -153,9 +195,56 @@ void main() {
         request.response.write('direct-ok');
         await request.response.close();
       });
-      for (final (targets, matchedHost) in [
-        (['127.0.0.1'], '127.0.0.1'),
-        (['cbi.test'], 'internal.cbi.test'),
+      final dns = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(dns.close);
+      var localQueries = 0;
+      dns.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final query = dns.receive();
+        if (query == null) return;
+        localQueries++;
+        // The test core only issues an A question. Copy its question and
+        // return a loopback address for the actual local HTTP server.
+        final nameEnd = query.data.indexOf(0, 12);
+        dns.send(
+          [
+            ...query.data.take(2),
+            0x81,
+            0x80,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            ...query.data.sublist(12, nameEnd + 5),
+            0xc0,
+            0x0c,
+            0,
+            1,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4,
+            127,
+            0,
+            0,
+            1,
+          ],
+          query.address,
+          query.port,
+        );
+      });
+      for (final (targets, matchedHost, useLocalDns) in [
+        (['127.0.0.1'], '127.0.0.1', false),
+        (['cbi.test'], 'internal.cbi.test', false),
+        (['cbi.test'], 'internal.cbi.test', true),
       ]) {
         Future<int> freePort() async {
           final probe = await ServerSocket.bind(
@@ -194,6 +283,18 @@ void main() {
             proxyMode: true,
             standaloneTun: true,
             standaloneDirectTargets: targets,
+            ipv6: !useLocalDns,
+            macDirectDns: useLocalDns
+                ? (
+                    domains: ['cbi.test'],
+                    groups: [
+                      (
+                        domain: 'cbi.test',
+                        servers: [(address: '127.0.0.1', port: dns.port)],
+                      ),
+                    ],
+                  )
+                : null,
             interfaceName: Platform.isMacOS ? 'lo0' : 'lo',
             sessionDirectory: root.path,
             metricsPort: metricsPort,
@@ -233,7 +334,7 @@ void main() {
               Process.run('/usr/bin/curl', [
                 '--noproxy',
                 '',
-                '--socks5',
+                useLocalDns ? '--socks5-hostname' : '--socks5',
                 '127.0.0.1:$socksPort',
                 '--header',
                 'Host: $host',
@@ -242,12 +343,13 @@ void main() {
                 '--fail',
                 '--silent',
                 '--show-error',
-                'http://127.0.0.1:${server.port}/',
+                'http://${useLocalDns ? host : '127.0.0.1'}:${server.port}/',
               ]);
 
           final direct = await request(matchedHost);
           expect(direct.exitCode, 0, reason: '${direct.stderr}');
           expect(direct.stdout, 'direct-ok');
+          if (useLocalDns) expect(localQueries, greaterThan(0));
           if (matchedHost != '127.0.0.1') {
             final unmatched = await request('not-cbi.test');
             expect(unmatched.exitCode, isNot(0));

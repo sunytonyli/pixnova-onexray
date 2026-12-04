@@ -1,9 +1,9 @@
-name: Publish Pixnova Link with manual direct targets
+name: Publish Pixnova Link with scoped direct DNS
 on:
   push:
-    branches: [cloud-macos-pixnova-direct]
+    branches: [cloud-macos-pixnova-domain-bypass]
 concurrency:
-  group: pixnova-link-macos-direct
+  group: pixnova-link-domain-bypass
   cancel-in-progress: true
 permissions:
   contents: read
@@ -122,11 +122,11 @@ jobs:
               subprocess.run(["codesign", "--force", "--sign", "-", str(bundle)], check=True)
           PY
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/test-package/Pixnova-Link-26.11.7-macos-standalone-tun-direct-test.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$RUNNER_TEMP/test-package/Pixnova-Link-26.11.7-macos-domain-bypass-test.zip"
       - name: Verify the extracted package and launch on Apple Silicon
         run: |
           cd "$RUNNER_TEMP/test-package"
-          zip=Pixnova-Link-26.11.7-macos-standalone-tun-direct-test.zip
+          zip=Pixnova-Link-26.11.7-macos-domain-bypass-test.zip
           unzip -tq "$zip"
           ditto -x -k "$zip" "$RUNNER_TEMP/extracted"
           app="$RUNNER_TEMP/extracted/Pixnova Link.app"
@@ -152,10 +152,10 @@ jobs:
             exit 1
           fi
           echo 'Arm64 executable survived startup'
-          shasum -a 256 "$zip" > SHA256SUMS-macos-pixnova-link-direct
+          shasum -a 256 "$zip" > SHA256SUMS-macos-pixnova-link-domain-bypass
       - uses: actions/upload-artifact@v7
         with:
-          name: Pixnova-Link-macOS-standalone-tun-direct-test
+          name: Pixnova-Link-macOS-domain-bypass-test
           path: ${{ runner.temp }}/test-package/
           if-no-files-found: error
 
@@ -182,6 +182,7 @@ jobs:
           CGO_ENABLED=0 go test "$relay_source/routes.go" "$relay_source/routes_test.go"
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/OneXrayTunRelay" "$relay_source/main.go" "$relay_source/routes.go"
           python3 "$relay_source/smoke.py" "$RUNNER_TEMP/OneXrayTunRelay" --full --bypass-lan
+          python3 "$relay_source/smoke.py" "$RUNNER_TEMP/OneXrayTunRelay" --full --bypass-lan --scoped-dns
 
   publish:
     needs: [build, routes]
@@ -191,15 +192,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Pixnova-Link-macOS-standalone-tun-direct-test
+          name: Pixnova-Link-macOS-domain-bypass-test
           path: package
       - name: Verify digest and publish the macOS test package
         working-directory: package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c SHA256SUMS-macos-pixnova-link-direct
+          sha256sum -c SHA256SUMS-macos-pixnova-link-domain-bypass
           gh release upload android-26.11.7 \
-            Pixnova-Link-26.11.7-macos-standalone-tun-direct-test.zip \
-            SHA256SUMS-macos-pixnova-link-direct \
+            Pixnova-Link-26.11.7-macos-domain-bypass-test.zip \
+            SHA256SUMS-macos-pixnova-link-domain-bypass \
             --repo "$GITHUB_REPOSITORY"

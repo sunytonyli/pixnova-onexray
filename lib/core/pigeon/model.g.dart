@@ -18,6 +18,10 @@ StartVpnRequest _$StartVpnRequestFromJson(Map<String, dynamic> json) =>
       metadataJson: json['metadataJson'] as String?,
       captureMode: json['captureMode'] as String? ?? 'tun',
       autoSetSystemProxy: json['autoSetSystemProxy'] as bool? ?? false,
+      standaloneDnsPort: (json['standaloneDnsPort'] as num?)?.toInt(),
+      standaloneDnsDomains: (json['standaloneDnsDomains'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList(),
     );
 
 Map<String, dynamic> _$StartVpnRequestToJson(StartVpnRequest instance) =>
@@ -30,6 +34,8 @@ Map<String, dynamic> _$StartVpnRequestToJson(StartVpnRequest instance) =>
       'metadataJson': ?instance.metadataJson,
       'captureMode': instance.captureMode,
       'autoSetSystemProxy': instance.autoSetSystemProxy,
+      'standaloneDnsPort': ?instance.standaloneDnsPort,
+      'standaloneDnsDomains': ?instance.standaloneDnsDomains,
     };
 
 LibXrayInvokeResponse _$LibXrayInvokeResponseFromJson(
