@@ -55,7 +55,7 @@ def lan_fixture():
         with (
             tempfile.TemporaryDirectory() as temp,
             socketserver.UDPServer((LAN_ADDRESS, 0), DNSHandler) as dns,
-            http.server.HTTPServer((LAN_ADDRESS, 0), HTTPHandler) as http,
+            http.server.HTTPServer((LAN_ADDRESS, 0), HTTPHandler) as web,
         ):
             fixture_file = Path(temp) / name
             dns_port = dns.server_address[1]
@@ -63,7 +63,7 @@ def lan_fixture():
             root("/bin/mkdir", "-p", str(resolver_dir))
             root("/usr/bin/install", "-m", "0644", str(fixture_file), str(resolver_file))
             try:
-                for server in (dns, http):
+                for server in (dns, web):
                     threading.Thread(target=server.serve_forever, daemon=True).start()
                 try:
                     for _ in range(20):
@@ -72,9 +72,9 @@ def lan_fixture():
                         time.sleep(0.25)
                     else:
                         raise AssertionError("macOS did not load fixture resolver")
-                    yield name, http.server_address[1], answers
+                    yield name, web.server_address[1], answers
                 finally:
-                    for server in (dns, http):
+                    for server in (dns, web):
                         server.shutdown()
             finally:
                 root("/bin/rm", "-f", str(resolver_file))

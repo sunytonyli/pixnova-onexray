@@ -48,11 +48,6 @@ jobs:
             GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/relay-$arch" ../OneXray/tool/macos_tun_relay/main.go ../OneXray/tool/macos_tun_relay/routes.go
           done
           xcrun lipo -create "$RUNNER_TEMP/relay-arm64" "$RUNNER_TEMP/relay-amd64" -output "$RUNNER_TEMP/OneXrayTunRelay"
-      - name: Verify local DNS, LAN bypass and public TUN traffic
-        working-directory: libXray
-        run: |
-          CGO_ENABLED=0 go test ../OneXray/tool/macos_tun_relay/routes.go ../OneXray/tool/macos_tun_relay/routes_test.go
-          python3 ../OneXray/tool/macos_tun_relay/smoke.py "$RUNNER_TEMP/OneXrayTunRelay" --full --bypass-lan
       - name: Check the authorization script and compile OneXray
         working-directory: OneXray
         run: |
@@ -162,8 +157,32 @@ jobs:
           path: ${{ runner.temp }}/test-package/
           if-no-files-found: error
 
+  routes:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: OneXray
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: 6e33510350d18a9b906495ff81ae9eb572144ddd
+          path: libXray
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: libXray/go.mod
+          cache-dependency-path: libXray/go.sum
+      - name: Verify local DNS, LAN bypass and public TUN traffic
+        working-directory: libXray
+        run: |
+          relay_source=../OneXray/tool/macos_tun_relay
+          CGO_ENABLED=0 go test "$relay_source/routes.go" "$relay_source/routes_test.go"
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/OneXrayTunRelay" "$relay_source/main.go" "$relay_source/routes.go"
+          python3 "$relay_source/smoke.py" "$RUNNER_TEMP/OneXrayTunRelay" --full --bypass-lan
+
   publish:
-    needs: build
+    needs: [build, routes]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
