@@ -692,6 +692,7 @@ class ConnectionCompiler {
     }
     // Match the IP the client actually dialed as well as any detected name.
     if (sniffing['enabled'] == true) sniffing['routeOnly'] = true;
+    inbound['sniffing'] = sniffing;
 
     final outbounds = _objects(config, 'outbounds');
     final tags = outbounds.map((outbound) => outbound['tag']).toSet();
@@ -723,6 +724,7 @@ class ConnectionCompiler {
         ).toJson(),
       ..._objects(routing, 'rules'),
     ];
+    config['routing'] = routing;
   }
 
   static Map<String, dynamic> _node(ResolvedServer node, String tag) {
