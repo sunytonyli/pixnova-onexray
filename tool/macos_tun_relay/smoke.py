@@ -140,7 +140,7 @@ def exercise(binary, full, path, port, listener, lan, local_routes, scoped):
                 check_http(IPV6)
                 check_dns()
             if scoped is not None:
-                check_scoped_domain(*scoped)
+                check_scoped_domain(*scoped, dns_port)
             elif lan is not None:
                 assert_restored(local_routes)
                 name, http_port, answers = lan
@@ -156,7 +156,14 @@ def exercise(binary, full, path, port, listener, lan, local_routes, scoped):
         assert relay.wait(timeout=10) == 0
 
 
-def check_scoped_domain(name, port):
+def check_scoped_domain(name, port, dns_port):
+    response = subprocess.check_output([
+        "/usr/bin/dig", "@127.0.0.1", "-p", str(dns_port),
+        "+short", "+time=2", "+tries=1", name, "A",
+    ], text=True)
+    assert response.strip().startswith("198.18."), f"Scoped listener returned {response!r}"
+    resolver_info = subprocess.check_output(["/usr/sbin/scutil", "--dns"], text=True)
+    print("\n".join(block for block in resolver_info.split("resolver #") if name in block))
     # Use the OS resolver. An opaque TCP exchange carries no Host header or SNI.
     address = socket.getaddrinfo(name, port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
     assert address.startswith(("198.18.",)), f"Expected a synthetic DNS address, got {address}"

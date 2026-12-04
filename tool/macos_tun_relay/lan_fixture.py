@@ -59,7 +59,9 @@ def lan_fixture():
         ):
             fixture_file = Path(temp) / name
             dns_port = dns.server_address[1]
-            fixture_file.write_text(f"nameserver {LAN_ADDRESS}\nport {dns_port}\n")
+            fixture_file.write_text(
+                f"nameserver {LAN_ADDRESS}\nport {dns_port}\nsearch_order 200000\n"
+            )
             root("/bin/mkdir", "-p", str(resolver_dir))
             root("/usr/bin/install", "-m", "0644", str(fixture_file), str(resolver_file))
             try:

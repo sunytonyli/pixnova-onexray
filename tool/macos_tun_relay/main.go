@@ -312,7 +312,7 @@ func startScopedDNS(ctx context.Context, opts relayOptions) (func() error, error
 d.add ServerAddresses * 127.0.0.1
 d.add ServerPort # %d
 d.add SupplementalMatchDomains * %s
-d.add SupplementalMatchOrders * # 1
+d.add SupplementalMatchOrders * # 0
 d.add SupplementalMatchDomainsNoSearch # 1
 d.add Options pixnova-direct
 add State:/Network/Service/pixnova-%s-%d/DNS temporary
