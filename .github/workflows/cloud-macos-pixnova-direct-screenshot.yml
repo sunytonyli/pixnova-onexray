@@ -1,0 +1,109 @@
+name: Capture the Pixnova Link direct list
+on:
+  push:
+    branches: [cloud-macos-pixnova-direct-screenshot]
+permissions:
+  contents: read
+jobs:
+  screenshot:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - name: Download and verify the released universal app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          zip=Pixnova-Link-26.11.7-macos-standalone-tun-direct-test.zip
+          gh release download android-26.11.7 --repo "$GITHUB_REPOSITORY" --pattern "$zip"
+          printf '%s  %s\n' 186296986bd26db3bded7a0cebe725d1efe22e0bdb0551eec5923b40c1b73c62 "$zip" | shasum -a 256 -c
+          ditto -x -k "$zip" release
+          codesign --verify --deep --strict "release/Pixnova Link.app"
+      - name: Capture the released app and open the tunnel settings
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/release/Pixnova Link.app"
+          screenshots="$RUNNER_TEMP/screenshots"
+          mkdir -p "$screenshots"
+          cat > "$RUNNER_TEMP/window.swift" <<'SWIFT'
+          import AppKit
+          import CoreGraphics
+
+          let app = NSRunningApplication.runningApplications(withBundleIdentifier: "net.yuandev.onexray").last
+          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+          guard let app, let window = windows?.first(where: { row in
+              guard row[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier,
+                    row[kCGWindowLayer as String] as? Int == 0,
+                    let bounds = row[kCGWindowBounds as String] as? [String: Double]
+              else { return false }
+              return (bounds["Width"] ?? 0) > 500 && (bounds["Height"] ?? 0) > 400
+          }), let id = window[kCGWindowNumber as String] as? Int,
+             let bounds = window[kCGWindowBounds as String] as? [String: Double],
+             let x = bounds["X"], let y = bounds["Y"], let width = bounds["Width"], let height = bounds["Height"] else { exit(1) }
+          let args = CommandLine.arguments
+          if args.count == 4, let relativeX = Double(args[2]), let relativeY = Double(args[3]) {
+              let location = CGPoint(x: x + relativeX, y: y + relativeY)
+              if args[1] == "click" {
+                  app.activate()
+                  print("Can post events: \(CGPreflightPostEventAccess())")
+                  for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+                      let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: location, mouseButton: .left)
+                      event?.post(tap: .cghidEventTap)
+                      usleep(120_000)
+                  }
+              } else if args[1] == "scroll" {
+                  let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -195, wheel2: 0, wheel3: 0)
+                  event?.location = location
+                  event?.post(tap: .cghidEventTap)
+              }
+          } else {
+              print("\(id) \(Int(x)) \(Int(y)) \(Int(width)) \(Int(height))")
+          }
+          SWIFT
+          swiftc "$RUNNER_TEMP/window.swift" -o "$RUNNER_TEMP/window"
+          domain=net.yuandev.onexray
+          defaults write "$domain" app2.languageCode -string zh
+          defaults write "$domain" app2.privacyAccepted -bool YES
+          defaults write "$domain" app2.firstRun -bool NO
+          defaults write "$domain" app2.connectOnAppLaunch -bool NO
+
+          capture() {
+            local target="$1" window_id x y width height i
+            for i in {1..10}; do
+              if read -r window_id x y width height < <("$RUNNER_TEMP/window"); then
+                echo "Captured window geometry: $window_id $x $y $width $height"
+                if /usr/sbin/screencapture -x -o -l"$window_id" "$target" ||
+                   /usr/sbin/screencapture -x -R"$x,$y,$width,$height" "$target"; then
+                  sips -g pixelWidth -g pixelHeight "$target"
+                  return 0
+                fi
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          open -n "$app"
+          sleep 12
+          capture "$screenshots/Pixnova-Link-main.png"
+          "$RUNNER_TEMP/window" click 76 362
+          sleep 3
+          capture "$screenshots/Pixnova-Link-tunnel.png"
+          "$RUNNER_TEMP/window" scroll 650 457
+          sleep 2
+          capture "$screenshots/Pixnova-Link-direct-list.png"
+      - name: Provide the captured PNG files for visual review
+        working-directory: ${{ runner.temp }}/screenshots
+        run: |
+          for screenshot in *.png; do
+            printf 'BEGIN_WINDOW_IMAGE %s %s\n' "$screenshot" "$(shasum -a 256 "$screenshot" | cut -d ' ' -f 1)"
+            base64 < "$screenshot" | fold -w 76 | sed 's/^/WINDOW_IMAGE /'
+            printf 'END_WINDOW_IMAGE\n'
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Pixnova-Link-direct-list-macOS-screenshots
+          path: ${{ runner.temp }}/screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 14
